@@ -8,7 +8,7 @@
     <!-- Google Fonts: Inter y Montserrat -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@500;600;700;800;900&display=swap" rel="stylesheet">
 
     <!-- Font Awesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
@@ -1186,6 +1186,72 @@
         // 5. COMPONENTES VISUALES SVG Y PLANTILLAS DE LAS 8 DIAPOSITIVAS
         // =========================================================================
 
+        /**
+         * SVG vectorial de alta precisión del logotipo oficial "Logo Estrategia P1.png"
+         * utilizado exclusivamente en la portada (Diapositiva 1).
+         */
+        function getCoverLogoSVG(width = 162, height = 162) {
+            return `
+                <svg width="${width}" height="${height}" viewBox="0 0 220 205" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <linearGradient id="epCoverShieldGrad" x1="110" y1="26" x2="110" y2="165" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#3daac7"/>
+                            <stop offset="55%" stop-color="#2f8cbd"/>
+                            <stop offset="100%" stop-color="#2571b2"/>
+                        </linearGradient>
+                    </defs>
+
+                    <!-- Contorno exterior del escudo en azul marino (abierto en la base central) -->
+                    <path d="M103 184 C74 177 56 159 51 131 C47 109 49 77 37 40 C66 36 91 25 110 8 C129 25 154 36 183 40 C171 77 173 109 169 131 C164 159 146 177 117 184"
+                          stroke="#0f1a3c" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter" fill="none"/>
+
+                    <!-- Cuerpo interior degradado del escudo -->
+                    <path d="M110 28 C126 42 146 51 168 54 C159 83 161 109 157 128 C153 149 141 163 125 170 L110 155 L95 170 C79 163 67 149 63 128 C59 109 61 83 52 54 C74 51 94 42 110 28 Z"
+                          fill="url(#epCoverShieldGrad)"/>
+
+                    <!-- Silueta blanca de la torre / castillo -->
+                    <path d="M84 166
+                             L90 154
+                             L89 152
+                             C93 136 95 112 95 86
+                             L95 79
+                             L90 74
+                             L90 69
+                             L92 69
+                             L92 55
+                             L96 55
+                             L102 61
+                             L104 61
+                             L107 52
+                             L113 52
+                             L116 61
+                             L118 61
+                             L124 55
+                             L128 55
+                             L128 69
+                             L130 69
+                             L130 74
+                             L125 79
+                             L125 86
+                             C125 112 127 136 131 152
+                             L130 154
+                             L136 166
+                             L124 176
+                             L96 176 Z"
+                          fill="#ffffff"/>
+
+                    <!-- Tres líneas horizontales azules en el centro de la torre -->
+                    <rect x="108" y="109" width="4" height="2.2" fill="#2a7bb7"/>
+                    <rect x="107" y="120" width="6" height="2.2" fill="#2a7bb7"/>
+                    <rect x="106" y="131" width="8" height="2.2" fill="#2a7bb7"/>
+
+                    <!-- Estrella de 4 puntas en azul marino en la base -->
+                    <path d="M110 144 Q112 158 122 162 Q112 166 110 180 Q108 166 98 162 Q108 158 110 144 Z"
+                          fill="#0f1a3c"/>
+                </svg>
+            `;
+        }
+
         function getBrandShieldSVG(size = 150, darkBg = false) {
             const strokeColor = darkBg ? '#ffffff' : '#132440';
             const towerColor = darkBg ? '#0b1629' : '#132440';
@@ -1429,13 +1495,13 @@
                     <div class="absolute -left-24 -bottom-24 w-80 h-80 rounded-full bg-brandCyan-400/10 blur-2xl"></div>
 
                     <div class="flex-1 grid grid-cols-12 items-center px-14 gap-10 relative z-10">
-                        <!-- Escudo Institucional (fijo en portada) -->
+                        <!-- Escudo Institucional Oficial (fijo en portada) -->
                         <div class="col-span-5 flex flex-col items-center justify-center">
-                            <div class="bg-white rounded-[36px] p-6 shadow-2xl border-4 border-brandCyan-400/40 flex flex-col items-center justify-center w-[248px] h-[236px]">
-                                ${getBrandShieldSVG(150, false)}
-                                <div class="mt-2 text-center">
-                                    <p class="font-display font-black text-navy-950 text-lg tracking-[0.2em] leading-none">ESTRATEGIA</p>
-                                    <p class="font-display font-black text-navy-950 text-lg tracking-[0.2em] leading-tight">PATRIMONIAL</p>
+                            <div class="bg-white rounded-[36px] px-6 py-5 shadow-2xl border-4 border-brandCyan-400/40 flex flex-col items-center justify-center w-[258px] h-[256px]">
+                                ${getCoverLogoSVG(160, 152)}
+                                <div class="mt-1.5 text-center">
+                                    <p class="font-display font-black text-[#0f1a3c] text-[25px] tracking-[0.05em] leading-none">ESTRATEGIA</p>
+                                    <p class="font-display font-medium text-[#0f1a3c] text-[13px] tracking-[0.2em] leading-none mt-1.5">PATRIMONIAL</p>
                                 </div>
                             </div>
                         </div>
