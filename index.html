@@ -1,0 +1,1899 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generador de Presentaciones UDI | Estrategia Patrimonial</title>
+
+    <!-- Google Fonts: Inter y Montserrat -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@600;700;800;900&display=swap" rel="stylesheet">
+
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Montserrat', 'sans-serif'],
+                    },
+                    colors: {
+                        navy: {
+                            950: '#0b1629',
+                            900: '#132440',
+                            800: '#1b3358',
+                            700: '#254473',
+                        },
+                        brandCyan: {
+                            400: '#38bdf8',
+                            500: '#1b9cc0',
+                            600: '#147d9b',
+                        },
+                        brandGold: {
+                            400: '#f5c542',
+                            500: '#d9a11e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- PDF.js para lectura de cotizaciones PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <!-- html2canvas y jsPDF para exportación de presentación en PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        /* Estilos base y scrollbar elegante */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+        }
+        /* Fix definitivo para html2canvas + Tailwind Preflight:
+           Tailwind aplica display:block y vertical-align:middle a <img>, lo que rompe
+           el medidor de línea base de html2canvas en el documento principal y desplaza
+           los textos hacia abajo al exportar a PDF. */
+        img {
+            display: inline-block !important;
+            vertical-align: baseline !important;
+        }
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #e2e8f0;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #94a3b8;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #64748b;
+        }
+
+        /* Contenedor responsivo para escalar diapositivas 960x540 sin distorsión */
+        .slide-stage-wrapper {
+            position: relative;
+            width: 100%;
+            overflow: hidden;
+            border-radius: 16px;
+            box-shadow: 0 20px 35px -10px rgba(15, 23, 42, 0.22);
+            background: #ffffff;
+        }
+        .slide-canvas {
+            width: 960px;
+            height: 540px;
+            transform-origin: top left;
+            position: relative;
+            overflow: hidden;
+            background: #ffffff;
+        }
+
+        /* Animación sutil para notificaciones */
+        @keyframes slideInRight {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .toast-enter {
+            animation: slideInRight 0.25s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- BARRA SUPERIOR -->
+    <header class="bg-navy-950 text-white border-b border-navy-800 sticky top-0 z-40 shadow-lg">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brandCyan-500 to-navy-800 flex items-center justify-center border border-brandCyan-400/40 shadow-md">
+                    <i class="fa-solid fa-chess-rook text-white text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-display font-extrabold text-base sm:text-lg tracking-wide leading-tight">
+                        ESTRATEGIA PATRIMONIAL
+                    </h1>
+                    <p class="text-[11px] text-brandCyan-400 font-medium">
+                        Generador Automático de Propuestas en UDIS • Valor Futuro
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 sm:gap-3">
+                <button type="button" onclick="loadSampleData()" class="px-3 py-2 rounded-xl bg-navy-800 hover:bg-navy-700 text-slate-200 text-xs font-semibold transition flex items-center gap-2 border border-navy-700">
+                    <i class="fa-solid fa-rotate-left text-brandCyan-400"></i>
+                    <span class="hidden sm:inline">Cargar Ejemplo</span>
+                </button>
+                <button type="button" id="btn-export-pdf" onclick="exportToPDF()" class="px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-r from-brandCyan-500 to-brandCyan-600 hover:from-brandCyan-400 hover:to-brandCyan-500 text-white text-xs sm:text-sm font-bold shadow-lg shadow-brandCyan-500/25 transition flex items-center gap-2">
+                    <i class="fa-solid fa-file-pdf text-base"></i>
+                    <span>Exportar Presentación PDF</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL: PANEL IZQUIERDO (CONTROLES) + PANEL DERECHO (VISTA PREVIA) -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 p-4 sm:p-6">
+
+        <!-- COLUMNA IZQUIERDA: FORMULARIO Y CARGA DE PDFs -->
+        <aside class="lg:col-span-4 xl:col-span-4 space-y-5 lg:max-h-[calc(100vh-96px)] lg:overflow-y-auto lg:pr-2">
+
+            <!-- SECCIÓN 1: DATOS DEL CLIENTE Y PARÁMETROS UDI -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-7 h-7 rounded-lg bg-navy-900 text-white font-display font-bold text-xs flex items-center justify-center">1</span>
+                        <h2 class="font-display font-extrabold text-sm text-navy-900 tracking-wide">DATOS DEL CLIENTE Y UDI</h2>
+                    </div>
+                    <button type="button" onclick="clearClientData()" class="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-[11px] font-bold transition flex items-center gap-1.5 shrink-0" title="Limpiar datos del cliente y corridas para iniciar una nueva propuesta">
+                        <i class="fa-solid fa-broom"></i>
+                        <span>Limpiar cliente</span>
+                    </button>
+                </div>
+
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-600 mb-1">Nombre del Cliente</label>
+                        <input type="text" id="input-client-name" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-medium focus:ring-2 focus:ring-brandCyan-500 focus:border-brandCyan-500 outline-none" oninput="updateGlobalState()">
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Edad Hoy</label>
+                            <input type="number" id="input-age-start" min="18" max="75" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateGlobalState()">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Edad 10 Años</label>
+                            <input type="number" id="input-age-mid" min="20" max="85" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateGlobalState()">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Edad Retiro</label>
+                            <input type="number" id="input-age-retire" min="40" max="90" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateGlobalState()">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-3 pt-1">
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Valor UDI Hoy (MXN)</label>
+                            <div class="relative">
+                                <span class="absolute left-2.5 top-2 text-slate-400 text-sm font-bold">$</span>
+                                <input type="number" id="input-udi-base" step="0.01" class="w-full pl-6 pr-2.5 py-1.5 rounded-lg border border-slate-300 text-sm font-bold text-navy-900 bg-white focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateGlobalState()">
+                            </div>
+                        </div>
+                        <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Crecimiento UDI Anual</label>
+                            <div class="relative">
+                                <input type="number" id="input-udi-growth" step="0.1" class="w-full pl-3 pr-7 py-1.5 rounded-lg border border-slate-300 text-sm font-bold text-brandCyan-600 bg-white focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateGlobalState()">
+                                <span class="absolute right-2.5 top-2 text-slate-400 text-sm font-bold">%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECCIÓN 2: CORRIDAS FINANCIERAS (3 PDFs) -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3 gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-7 h-7 rounded-lg bg-navy-900 text-white font-display font-bold text-xs flex items-center justify-center">2</span>
+                        <h2 class="font-display font-extrabold text-sm text-navy-900 tracking-wide">CORRIDAS FINANCIERAS (PDF)</h2>
+                    </div>
+                    <button type="button" id="btn-pull-all-pdfs" onclick="pullAllOptionsFromPDF()" class="px-2.5 py-1 rounded-lg bg-brandCyan-500/10 hover:bg-brandCyan-500/20 text-brandCyan-600 text-[11px] font-bold transition flex items-center gap-1.5" title="Volver a jalar todos los campos desde los PDFs cargados">
+                        <i class="fa-solid fa-arrows-rotate"></i>
+                        <span>Jalar todas</span>
+                    </button>
+                </div>
+
+                <p class="text-xs text-slate-500 leading-relaxed">
+                    Sube los 3 archivos PDF de Seguros Monterrey. El sistema leerá las tablas en UDIS y calculará los pesos a valor futuro. También puedes editar cualquier valor manualmente.
+                </p>
+
+                <!-- Selector de Pestañas: Opción 1, 2, 3 -->
+                <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                    <button type="button" id="tab-opt-0" onclick="selectOptionTab(0)" class="py-2 rounded-lg text-xs font-bold transition bg-white text-navy-900 shadow-sm">Opción 1</button>
+                    <button type="button" id="tab-opt-1" onclick="selectOptionTab(1)" class="py-2 rounded-lg text-xs font-bold transition text-slate-500 hover:text-navy-900">Opción 2</button>
+                    <button type="button" id="tab-opt-2" onclick="selectOptionTab(2)" class="py-2 rounded-lg text-xs font-bold transition text-slate-500 hover:text-navy-900">Opción 3</button>
+                </div>
+
+                <!-- Zona de carga PDF para la opción activa -->
+                <label class="block cursor-pointer border-2 border-dashed border-brandCyan-500/50 hover:border-brandCyan-500 bg-brandCyan-500/5 hover:bg-brandCyan-500/10 rounded-2xl p-4 text-center transition">
+                    <div class="w-10 h-10 rounded-full bg-brandCyan-500 text-white mx-auto flex items-center justify-center mb-2 shadow-sm">
+                        <i class="fa-solid fa-cloud-arrow-up text-lg"></i>
+                    </div>
+                    <p id="pdf-upload-title" class="text-xs font-bold text-navy-900">Subir PDF para Opción 1</p>
+                    <p id="pdf-upload-filename" class="text-[11px] text-slate-500 mt-0.5 truncate">Ningún PDF cargado aún (usando datos de ejemplo)</p>
+                    <input type="file" id="input-pdf-file" accept="application/pdf" class="hidden" onchange="handlePdfUpload(event)">
+                </label>
+
+                <!-- Barra de estado y botón Jalar datos del PDF -->
+                <div class="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="opt-sync-dot" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+                        <span id="opt-sync-status" class="text-[11px] font-semibold text-slate-600 truncate">Datos de ejemplo</span>
+                    </div>
+                    <button type="button" id="btn-pull-opt-pdf" onclick="pullActiveOptionFromPDF()" class="px-2.5 py-1.5 rounded-lg bg-navy-900 hover:bg-navy-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-[11px] font-bold transition flex items-center gap-1.5 shrink-0">
+                        <i class="fa-solid fa-file-import"></i>
+                        <span>Jalar datos del PDF</span>
+                    </button>
+                </div>
+
+                <!-- Campos editables de la opción activa -->
+                <div class="grid grid-cols-2 gap-3 pt-1">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Suma Asegurada (UDIS)</label>
+                        <input type="number" id="opt-sa-udi" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateActiveOptionFromInputs()">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Aportación Anual (UDIS)</label>
+                        <input type="number" id="opt-annual-udi" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateActiveOptionFromInputs()">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fondo 10 Años (UDIS)</label>
+                        <input type="number" id="opt-mid-udi" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateActiveOptionFromInputs()">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Año Póliza (10 Años)</label>
+                        <input type="number" id="opt-mid-year" min="1" max="70" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateActiveOptionFromInputs()">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Fondo Retiro (UDIS)</label>
+                        <input type="number" id="opt-retire-udi" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateActiveOptionFromInputs()">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Año Póliza (Retiro)</label>
+                        <input type="number" id="opt-retire-year" min="1" max="70" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateActiveOptionFromInputs()">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Aportación Adicional Año 1 en Pesos (0 si no aplica)</label>
+                    <input type="number" id="opt-extra-mxn" min="0" step="1000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateActiveOptionFromInputs()">
+                </div>
+
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-bold text-navy-900 uppercase tracking-wide">Coberturas Adicionales</span>
+                        <label class="inline-flex items-center gap-1.5 cursor-pointer text-[11px] font-semibold text-brandCyan-600">
+                            <input type="checkbox" id="opt-cov-all" checked class="w-3.5 h-3.5 rounded text-brandCyan-600 focus:ring-brandCyan-500" onchange="syncCoveragesIfAllChecked()">
+                            <span>Aplicar a las 3 opciones</span>
+                        </label>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                        <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                            <input type="checkbox" id="opt-has-bait" class="w-4 h-4 rounded text-brandCyan-600 focus:ring-brandCyan-500" onchange="updateActiveOptionFromInputs(true)">
+                            <span>Invalidez (BAIT)</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                            <input type="checkbox" id="opt-has-bit" class="w-4 h-4 rounded text-brandCyan-600 focus:ring-brandCyan-500" onchange="updateActiveOptionFromInputs(true)">
+                            <span>Suspensión Primas (BIT)</span>
+                        </label>
+                        <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                            <input type="checkbox" id="opt-has-bma" class="w-4 h-4 rounded text-brandCyan-600 focus:ring-brandCyan-500" onchange="updateActiveOptionFromInputs(true)">
+                            <span>Muerte Accidental (BMA)</span>
+                        </label>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SECCIÓN 3: DATOS DEL ASESOR Y BRANDING -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-7 h-7 rounded-lg bg-navy-900 text-white font-display font-bold text-xs flex items-center justify-center">3</span>
+                        <h2 class="font-display font-extrabold text-sm text-navy-900 tracking-wide">DATOS DEL ASESOR</h2>
+                    </div>
+                    <span class="text-[10px] font-semibold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">Auto-guardado</span>
+                </div>
+
+                <div class="space-y-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nombre Completo del Asesor</label>
+                        <input type="text" id="adv-name" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateAdvisorState()">
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Cargo / Título</label>
+                            <input type="text" id="adv-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateAdvisorState()">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Teléfono / WhatsApp</label>
+                            <input type="text" id="adv-phone" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateAdvisorState()">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Correo Electrónico</label>
+                            <input type="email" id="adv-email" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateAdvisorState()">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Instagram / Red Social</label>
+                            <input type="text" id="adv-social" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateAdvisorState()">
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2.5">
+                        <div class="col-span-2">
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Promotoría / Despacho</label>
+                            <input type="text" id="adv-agency" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateAdvisorState()">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Año</label>
+                            <input type="text" id="adv-year" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateAdvisorState()">
+                        </div>
+                    </div>
+
+                    <!-- Carga de Foto del Asesor y Logo Propio -->
+                    <div class="grid grid-cols-2 gap-2.5 pt-2">
+                        <div class="flex flex-col gap-1.5">
+                            <label class="cursor-pointer flex flex-col items-center justify-center p-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-brandCyan-500 hover:bg-slate-50 transition text-center">
+                                <div id="thumb-advisor-photo" class="mb-1 flex items-center justify-center">
+                                    <i class="fa-solid fa-user-tie text-brandCyan-600 text-lg"></i>
+                                </div>
+                                <span id="lbl-advisor-photo" class="text-[11px] font-semibold text-slate-700">Foto del Asesor</span>
+                                <input type="file" id="input-advisor-photo" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'photo')">
+                            </label>
+                            <button type="button" id="btn-clear-photo" onclick="clearImage('photo')" class="hidden text-[10px] font-semibold text-rose-600 hover:text-rose-700 text-center">
+                                <i class="fa-solid fa-trash-can mr-1"></i>Quitar foto
+                            </button>
+                        </div>
+
+                        <div class="flex flex-col gap-1.5">
+                            <label class="cursor-pointer flex flex-col items-center justify-center p-3 rounded-xl border-2 border-dashed border-slate-300 hover:border-brandCyan-500 hover:bg-slate-50 transition text-center">
+                                <div id="thumb-brand-logo" class="mb-1 flex items-center justify-center">
+                                    <i class="fa-solid fa-shield-halved text-navy-800 text-lg"></i>
+                                </div>
+                                <span id="lbl-brand-logo" class="text-[11px] font-semibold text-slate-700">Logo Cierre (Opc.)</span>
+                                <input type="file" id="input-brand-logo" accept="image/*" class="hidden" onchange="handleImageUpload(event, 'logo')">
+                            </label>
+                            <button type="button" id="btn-clear-logo" onclick="clearImage('logo')" class="hidden text-[10px] font-semibold text-rose-600 hover:text-rose-700 text-center">
+                                <i class="fa-solid fa-trash-can mr-1"></i>Quitar logo
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </aside>
+
+        <!-- COLUMNA DERECHA: VISTA PREVIA EN VIVO DE LAS 8 DIAPOSITIVAS -->
+        <section class="lg:col-span-8 xl:col-span-8 flex flex-col space-y-4">
+            <!-- Barra de navegación de diapositivas -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold text-navy-900 uppercase tracking-wider">Vista Previa</span>
+                    <span id="preview-slide-counter" class="text-xs font-semibold text-brandCyan-600 bg-brandCyan-500/10 px-2.5 py-0.5 rounded-full">8 Diapositivas • Formato 16:9</span>
+                </div>
+
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <button type="button" onclick="scrollToSlide(1)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-navy-900 hover:text-white text-[11px] font-bold transition">1. Portada</button>
+                    <button type="button" onclick="scrollToSlide(2)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-navy-900 hover:text-white text-[11px] font-bold transition">2. Asesor</button>
+                    <button type="button" onclick="scrollToSlide(3)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-navy-900 hover:text-white text-[11px] font-bold transition">3. Beneficios</button>
+                    <button type="button" onclick="scrollToSlide(4)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-navy-900 hover:text-white text-[11px] font-bold transition">4. UDI</button>
+                    <button type="button" onclick="scrollToSlide(5)" class="px-2.5 py-1 rounded-lg bg-brandCyan-500/15 text-brandCyan-600 hover:bg-brandCyan-500 hover:text-white text-[11px] font-bold transition">5. Opción 1</button>
+                    <button type="button" onclick="scrollToSlide(6)" class="px-2.5 py-1 rounded-lg bg-brandCyan-500/15 text-brandCyan-600 hover:bg-brandCyan-500 hover:text-white text-[11px] font-bold transition">6. Opción 2</button>
+                    <button type="button" onclick="scrollToSlide(7)" class="px-2.5 py-1 rounded-lg bg-brandCyan-500/15 text-brandCyan-600 hover:bg-brandCyan-500 hover:text-white text-[11px] font-bold transition">7. Opción 3</button>
+                    <button type="button" onclick="scrollToSlide(8)" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-navy-900 hover:text-white text-[11px] font-bold transition">8. Cierre</button>
+                </div>
+            </div>
+
+            <!-- Contenedor de las 8 Diapositivas -->
+            <div id="slides-preview-container" class="space-y-6 pb-10">
+                <!-- Se renderizan dinámicamente con JavaScript -->
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL DE PROGRESO AL EXPORTAR PDF -->
+    <div id="export-modal" class="fixed inset-0 bg-navy-950/75 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-7 text-center shadow-2xl border border-slate-200">
+            <div class="w-16 h-16 rounded-2xl bg-brandCyan-500/15 text-brandCyan-600 mx-auto flex items-center justify-center mb-4">
+                <i class="fa-solid fa-file-pdf text-3xl animate-pulse"></i>
+            </div>
+            <h3 class="font-display font-extrabold text-lg text-navy-900">Generando Presentación PDF</h3>
+            <p id="export-status-text" class="text-xs text-slate-500 mt-1 mb-5">Preparando diapositivas en alta resolución...</p>
+            <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+                <div id="export-progress-bar" class="bg-gradient-to-r from-brandCyan-500 to-navy-800 h-full rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- CONTENEDOR DE NOTIFICACIONES TOAST -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 space-y-2 max-w-sm"></div>
+
+    <!-- LÓGICA COMPLETA DE LA APLICACIÓN -->
+    <script>
+        // Configurar Worker de PDF.js
+        if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+
+        // =========================================================================
+        // 1. ESTADO GLOBAL DE LA APLICACIÓN
+        // =========================================================================
+        let activeOptionIndex = 0;
+
+        const appState = {
+            clientName: 'LUZ KRYSTEL CANO ROCHA',
+            ageStart: 32,
+            ageMid: 42,
+            ageRetire: 65,
+            udiBase: 8.95,
+            udiGrowthRate: 4.5,
+            advisor: {
+                name: 'Alejandra Saucedo Vilchis',
+                role: 'Asesor Patrimonial',
+                phone: '55 5252 8188',
+                email: 'alejandra88.saucedo@gmail.com',
+                social: 'mio.futuro',
+                agency: 'Estrategia Patrimonial del Sureste • Promotoría 1856',
+                year: '2026',
+                photo: null,
+                logo: null
+            },
+            options: [
+                {
+                    title: 'PROPUESTA 1 • PLAN BASE',
+                    filename: '',
+                    pdfData: null,
+                    isManualOverride: false,
+                    saUdi: 120000,
+                    annualUdi: 2012,
+                    midFundUdi: 13723,
+                    midPolicyYear: 11,
+                    retireFundUdi: 65340,
+                    retirePolicyYear: 34,
+                    extraFirstYearMxn: 0,
+                    hasBait: true,
+                    hasBit: true,
+                    hasBma: true
+                },
+                {
+                    title: 'PROPUESTA 2 • PLAN POTENCIADO',
+                    filename: '',
+                    pdfData: null,
+                    isManualOverride: false,
+                    saUdi: 120000,
+                    annualUdi: 4022,
+                    midFundUdi: 40724,
+                    midPolicyYear: 11,
+                    retireFundUdi: 194982,
+                    retirePolicyYear: 34,
+                    extraFirstYearMxn: 0,
+                    hasBait: true,
+                    hasBit: true,
+                    hasBma: true
+                },
+                {
+                    title: 'PROPUESTA 3 • PLAN PATRIMONIAL PLUS',
+                    filename: '',
+                    pdfData: null,
+                    isManualOverride: false,
+                    saUdi: 120000,
+                    annualUdi: 4022,
+                    midFundUdi: 56807,
+                    midPolicyYear: 11,
+                    retireFundUdi: 230157,
+                    retirePolicyYear: 34,
+                    extraFirstYearMxn: 100000,
+                    hasBait: true,
+                    hasBit: true,
+                    hasBma: true
+                }
+            ]
+        };
+
+        // =========================================================================
+        // 2. UTILIDADES DE FORMATO Y CÁLCULO FINANCIERO UDI
+        // =========================================================================
+
+        /**
+         * Calcula el valor proyectado de la UDI en un año póliza futuro.
+         * Fórmula: UDI_futura = UDI_actual * (1 + tasa/100)^año
+         */
+        function getProjectedUdiValue(policyYear) {
+            const base = parseFloat(appState.udiBase) || 8.95;
+            const rate = (parseFloat(appState.udiGrowthRate) || 4.5) / 100;
+            const years = Math.max(0, parseInt(policyYear) || 0);
+            return base * Math.pow(1 + rate, years);
+        }
+
+        function formatNumber(num) {
+            return Math.round(Number(num) || 0).toLocaleString('en-US');
+        }
+
+        function formatCurrency(num) {
+            return '$' + Math.round(Number(num) || 0).toLocaleString('en-US');
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-navy-900 text-white'
+            };
+            const icons = {
+                success: 'fa-circle-check',
+                error: 'fa-triangle-exclamation',
+                info: 'fa-circle-info'
+            };
+            const toast = document.createElement('div');
+            toast.className = `toast-enter flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-xl text-xs font-semibold ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-sm"></i><span>${escapeHtml(message)}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // =========================================================================
+        // 3. LECTURA AUTOMÁTICA DE PDFs DE SEGUROS MONTERREY (OBJETIVO VIDA)
+        // =========================================================================
+
+        async function handlePdfUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            try {
+                showToast(`Leyendo ${file.name}...`, 'info');
+                const arrayBuffer = await file.arrayBuffer();
+                const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+                let fullText = '';
+                const allLines = [];
+
+                for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+                    const page = await pdf.getPage(pageNum);
+                    const textContent = await page.getTextContent();
+
+                    // Agrupar elementos de texto por coordenada Y para reconstruir filas exactas
+                    const rowsMap = new Map();
+                    for (const item of textContent.items) {
+                        const str = item.str.trim();
+                        if (!str) continue;
+                        const y = Math.round(item.transform[5] / 3) * 3;
+                        if (!rowsMap.has(y)) rowsMap.set(y, []);
+                        rowsMap.get(y).push({ x: item.transform[4], str });
+                    }
+
+                    const sortedYs = Array.from(rowsMap.keys()).sort((a, b) => b - a);
+                    for (const y of sortedYs) {
+                        const lineItems = rowsMap.get(y).sort((a, b) => a.x - b.x);
+                        const lineText = lineItems.map(i => i.str).join(' ');
+                        allLines.push(lineText);
+                        fullText += lineText + '\n';
+                    }
+                }
+
+                const parsed = parseObjetivoVidaText(fullText, allLines);
+                if (!parsed.rows.length) {
+                    showToast('No se detectó la tabla de proyección en el PDF. Verifica que sea Objetivo Vida.', 'error');
+                    return;
+                }
+
+                const opt = appState.options[activeOptionIndex];
+                opt.filename = file.name;
+                opt.pdfData = parsed;
+
+                // Si el PDF trae nombre o edad del cliente y estamos en Opción 1 (o no se ha editado), sincronizar
+                if (parsed.clientName && activeOptionIndex === 0) {
+                    appState.clientName = parsed.clientName;
+                }
+                if (parsed.ageStart && activeOptionIndex === 0) {
+                    appState.ageStart = parsed.ageStart;
+                    appState.ageMid = parsed.ageStart + 10;
+                }
+
+                applyPdfDataToOption(activeOptionIndex);
+                syncGlobalInputsFromState();
+                syncOptionInputsFromState();
+                renderAllSlides();
+
+                showToast(`¡Datos cargados de ${file.name}!`, 'success');
+            } catch (err) {
+                console.error('Error leyendo PDF:', err);
+                showToast('Error al leer el archivo PDF. Intenta nuevamente.', 'error');
+            } finally {
+                event.target.value = '';
+            }
+        }
+
+        /**
+         * Extrae metadatos y tabla anual completa del texto de un PDF Objetivo Vida.
+         */
+        function parseObjetivoVidaText(fullText, lines) {
+            const result = {
+                clientName: '',
+                ageStart: null,
+                saUdi: null,
+                annualUdi: null,
+                hasBait: /BAIT/i.test(fullText),
+                hasBit: /\bBIT\b/i.test(fullText),
+                hasBma: /\bBMA\b/i.test(fullText),
+                rows: []
+            };
+
+            // 1. Contratante / Asegurado
+            const nameMatch = fullText.match(/(?:Contratante|Asegurado)\s*:\s*([A-ZÁÉÍÓÚÑ\s]{4,60}?)(?:\n|Asegurado|Fecha|Generalidades|Edad)/i);
+            if (nameMatch && nameMatch[1]) {
+                result.clientName = nameMatch[1].replace(/\s+/g, ' ').trim();
+            }
+
+            // 2. Edad inicial
+            const ageMatch = fullText.match(/Edad\s*:\s*(\d{1,2})\s*años/i);
+            if (ageMatch) {
+                result.ageStart = parseInt(ageMatch[1], 10);
+            }
+
+            // 3. Prima total anual
+            const primaMatch = fullText.match(/Prima\s+total\s+anual\s*:\s*\$?\s*([\d,]+)/i);
+            if (primaMatch) {
+                result.annualUdi = parseInt(primaMatch[1].replace(/,/g, ''), 10);
+            }
+
+            // 4. Suma Asegurada en encabezado
+            const saMatch = fullText.match(/Suma\s+Asegurada\s*:\s*\$?\s*([\d,]+)/i);
+            if (saMatch) {
+                const val = parseInt(saMatch[1].replace(/,/g, ''), 10);
+                if (val >= 10000) result.saUdi = val;
+            }
+
+            // 5. Parseo de filas de la tabla principal:
+            // Año | Edad | Aportación | Retiros | Fondo Objetivo | Intereses | Valor Efectivo | Suma Asegurada | Beneficio | Meta | %
+            for (const rawLine of lines) {
+                // Limpiar símbolos $ pegados antes o después de los números
+                const cleanLine = rawLine.replace(/\$/g, ' ').replace(/\s+/g, ' ').trim();
+                const tokens = cleanLine.split(' ');
+                if (tokens.length < 9) continue;
+
+                const yearNum = parseInt(tokens[0], 10);
+                const ageNum = parseInt(tokens[1], 10);
+
+                // Validar que parezca una fila de año póliza (Año 1..80, Edad 15..105)
+                if (
+                    /^\d{1,2}$/.test(tokens[0]) &&
+                    /^\d{2,3}$/.test(tokens[1]) &&
+                    yearNum >= 1 && yearNum <= 80 &&
+                    ageNum >= 15 && ageNum <= 105
+                ) {
+                    const nums = tokens.slice(2).map(t => parseFloat(t.replace(/,/g, ''))).filter(n => !isNaN(n));
+                    if (nums.length >= 6) {
+                        const aportacion = Math.round(nums[0]);
+                        const retiros = Math.round(nums[1]);
+                        const fondoObjetivo = Math.round(nums[2]);
+                        // Suma Asegurada suele estar en el índice 5 (después de intereses y valor efectivo)
+                        const saRow = nums.length >= 6 ? Math.round(nums[5]) : null;
+
+                        result.rows.push({
+                            year: yearNum,
+                            age: ageNum,
+                            aportacion,
+                            retiros,
+                            fondoObjetivo,
+                            saUdi: saRow
+                        });
+                    }
+                }
+            }
+
+            // Respaldo de metadatos desde la propia tabla si faltaron en el encabezado
+            if (result.rows.length > 0) {
+                if (!result.ageStart) result.ageStart = result.rows[0].age;
+                // Tomar Suma Asegurada de la fila 1 de la tabla (es la más confiable)
+                if (result.rows[0].saUdi && result.rows[0].saUdi >= 10000) {
+                    result.saUdi = result.rows[0].saUdi;
+                }
+                // Si no se halló prima total anual, tomar aportación del año 2 (o año 1)
+                if (!result.annualUdi) {
+                    result.annualUdi = result.rows.length > 1 && result.rows[1].aportacion > 0
+                        ? result.rows[1].aportacion
+                        : result.rows[0].aportacion;
+                }
+            }
+
+            return result;
+        }
+
+        /**
+         * Aplica los datos guardados de un PDF cargado a la opción indicada,
+         * usando las edades actuales (Edad 10 Años y Edad Retiro) y el valor UDI actual.
+         */
+        function applyPdfDataToOption(index) {
+            const opt = appState.options[index];
+            if (!opt.pdfData || !opt.pdfData.rows.length) return false;
+
+            const data = opt.pdfData;
+            const rows = data.rows;
+
+            if (data.saUdi) opt.saUdi = data.saUdi;
+            if (data.annualUdi) opt.annualUdi = data.annualUdi;
+            opt.hasBait = data.hasBait;
+            opt.hasBit = data.hasBit;
+            opt.hasBma = data.hasBma;
+
+            // Buscar fila correspondiente a Edad 10 Años (appState.ageMid)
+            let midRow = rows.find(r => r.age === appState.ageMid);
+            if (!midRow) {
+                midRow = rows.find(r => r.year === 11) || rows[Math.min(10, rows.length - 1)];
+            }
+            if (midRow) {
+                opt.midFundUdi = midRow.fondoObjetivo;
+                opt.midPolicyYear = midRow.year;
+            }
+
+            // Buscar fila correspondiente a Edad Retiro (appState.ageRetire)
+            let retireRow = rows.find(r => r.age === appState.ageRetire);
+            if (!retireRow) {
+                // Tomar la fila con la edad más cercana a ageRetire
+                retireRow = rows.reduce((prev, curr) =>
+                    Math.abs(curr.age - appState.ageRetire) < Math.abs(prev.age - appState.ageRetire) ? curr : prev
+                );
+            }
+            if (retireRow) {
+                opt.retireFundUdi = retireRow.fondoObjetivo;
+                opt.retirePolicyYear = retireRow.year;
+            }
+
+            // Detectar Aportación Adicional en Año 1 (ej. Año 1 = 15,195 UDIS vs Año 2 = 4,022 UDIS)
+            if (rows.length >= 2 && rows[0].aportacion > rows[1].aportacion * 1.15 && rows[1].aportacion > 0) {
+                const extraUdi = rows[0].aportacion - rows[1].aportacion;
+                const extraMxnRaw = extraUdi * (parseFloat(appState.udiBase) || 8.95);
+                // Redondear al millar más cercano para presentación limpia (ej. 99,998 -> 100,000)
+                opt.extraFirstYearMxn = Math.round(extraMxnRaw / 1000) * 1000;
+            } else {
+                opt.extraFirstYearMxn = 0;
+            }
+
+            opt.isManualOverride = false;
+            return true;
+        }
+
+        function pullActiveOptionFromPDF() {
+            const opt = appState.options[activeOptionIndex];
+            if (!opt.pdfData) {
+                showToast(`Primero sube un PDF para la Opción ${activeOptionIndex + 1}.`, 'info');
+                return;
+            }
+            applyPdfDataToOption(activeOptionIndex);
+            syncOptionInputsFromState();
+            renderAllSlides();
+            showToast(`Datos de la Opción ${activeOptionIndex + 1} actualizados desde el PDF.`, 'success');
+        }
+
+        function pullAllOptionsFromPDF() {
+            let count = 0;
+            appState.options.forEach((opt, idx) => {
+                if (opt.pdfData) {
+                    applyPdfDataToOption(idx);
+                    count++;
+                }
+            });
+            if (count === 0) {
+                showToast('No hay PDFs cargados todavía para sincronizar.', 'info');
+                return;
+            }
+            syncOptionInputsFromState();
+            renderAllSlides();
+            showToast(`Se sincronizaron ${count} opción(es) desde sus PDFs.`, 'success');
+        }
+
+        // =========================================================================
+        // 4. MANEJO DE FORMULARIO, IMÁGENES Y PERSISTENCIA DEL ASESOR
+        // =========================================================================
+
+        function selectOptionTab(index) {
+            activeOptionIndex = index;
+            for (let i = 0; i < 3; i++) {
+                const btn = document.getElementById(`tab-opt-${i}`);
+                if (i === index) {
+                    btn.className = 'py-2 rounded-lg text-xs font-bold transition bg-white text-navy-900 shadow-sm';
+                } else {
+                    btn.className = 'py-2 rounded-lg text-xs font-bold transition text-slate-500 hover:text-navy-900';
+                }
+            }
+            syncOptionInputsFromState();
+        }
+
+        function syncGlobalInputsFromState() {
+            document.getElementById('input-client-name').value = appState.clientName;
+            document.getElementById('input-age-start').value = appState.ageStart;
+            document.getElementById('input-age-mid').value = appState.ageMid;
+            document.getElementById('input-age-retire').value = appState.ageRetire;
+            document.getElementById('input-udi-base').value = appState.udiBase;
+            document.getElementById('input-udi-growth').value = appState.udiGrowthRate;
+        }
+
+        function syncOptionInputsFromState() {
+            const opt = appState.options[activeOptionIndex];
+            document.getElementById('pdf-upload-title').textContent = `Subir PDF para Opción ${activeOptionIndex + 1}`;
+            document.getElementById('pdf-upload-filename').textContent = opt.filename
+                ? `Cargado: ${opt.filename}`
+                : 'Ningún PDF cargado aún (usando datos de ejemplo)';
+
+            document.getElementById('opt-sa-udi').value = opt.saUdi;
+            document.getElementById('opt-annual-udi').value = opt.annualUdi;
+            document.getElementById('opt-mid-udi').value = opt.midFundUdi;
+            document.getElementById('opt-mid-year').value = opt.midPolicyYear;
+            document.getElementById('opt-retire-udi').value = opt.retireFundUdi;
+            document.getElementById('opt-retire-year').value = opt.retirePolicyYear;
+            document.getElementById('opt-extra-mxn').value = opt.extraFirstYearMxn;
+            document.getElementById('opt-has-bait').checked = !!opt.hasBait;
+            document.getElementById('opt-has-bit').checked = !!opt.hasBit;
+            document.getElementById('opt-has-bma').checked = !!opt.hasBma;
+
+            // Actualizar estado de sincronización y botón Jalar
+            const dot = document.getElementById('opt-sync-dot');
+            const status = document.getElementById('opt-sync-status');
+            const btnPull = document.getElementById('btn-pull-opt-pdf');
+
+            if (opt.pdfData) {
+                btnPull.disabled = false;
+                if (opt.isManualOverride) {
+                    dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-500 shrink-0';
+                    status.textContent = 'Editado manual (PDF disponible)';
+                } else {
+                    dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-500 shrink-0';
+                    status.textContent = 'Sincronizado con PDF';
+                }
+            } else {
+                btnPull.disabled = true;
+                dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0';
+                status.textContent = opt.isManualOverride ? 'Editado manual (sin PDF)' : 'Datos de ejemplo';
+            }
+        }
+
+        function updateGlobalState() {
+            appState.clientName = document.getElementById('input-client-name').value;
+            appState.ageStart = parseInt(document.getElementById('input-age-start').value, 10) || 0;
+            appState.ageMid = parseInt(document.getElementById('input-age-mid').value, 10) || 0;
+            appState.ageRetire = parseInt(document.getElementById('input-age-retire').value, 10) || 0;
+            appState.udiBase = parseFloat(document.getElementById('input-udi-base').value) || 8.95;
+            appState.udiGrowthRate = parseFloat(document.getElementById('input-udi-growth').value) || 4.5;
+            renderAllSlides();
+        }
+
+        function updateActiveOptionFromInputs(changedCoverage = false) {
+            const opt = appState.options[activeOptionIndex];
+            opt.saUdi = parseFloat(document.getElementById('opt-sa-udi').value) || 0;
+            opt.annualUdi = parseFloat(document.getElementById('opt-annual-udi').value) || 0;
+            opt.midFundUdi = parseFloat(document.getElementById('opt-mid-udi').value) || 0;
+            opt.midPolicyYear = parseInt(document.getElementById('opt-mid-year').value, 10) || 11;
+            opt.retireFundUdi = parseFloat(document.getElementById('opt-retire-udi').value) || 0;
+            opt.retirePolicyYear = parseInt(document.getElementById('opt-retire-year').value, 10) || 34;
+            opt.extraFirstYearMxn = parseFloat(document.getElementById('opt-extra-mxn').value) || 0;
+            opt.hasBait = document.getElementById('opt-has-bait').checked;
+            opt.hasBit = document.getElementById('opt-has-bit').checked;
+            opt.hasBma = document.getElementById('opt-has-bma').checked;
+            opt.isManualOverride = true;
+
+            const applyAllCov = document.getElementById('opt-cov-all')?.checked;
+            if (changedCoverage && applyAllCov) {
+                appState.options.forEach(o => {
+                    o.hasBait = opt.hasBait;
+                    o.hasBit = opt.hasBit;
+                    o.hasBma = opt.hasBma;
+                });
+            }
+
+            syncOptionInputsFromState();
+            renderAllSlides();
+        }
+
+        function syncCoveragesIfAllChecked() {
+            const applyAllCov = document.getElementById('opt-cov-all')?.checked;
+            if (!applyAllCov) return;
+            const opt = appState.options[activeOptionIndex];
+            appState.options.forEach(o => {
+                o.hasBait = opt.hasBait;
+                o.hasBit = opt.hasBit;
+                o.hasBma = opt.hasBma;
+            });
+            renderAllSlides();
+            showToast('Coberturas sincronizadas en las 3 opciones.', 'info');
+        }
+
+        function syncAdvisorInputsFromState() {
+            document.getElementById('adv-name').value = appState.advisor.name;
+            document.getElementById('adv-role').value = appState.advisor.role;
+            document.getElementById('adv-phone').value = appState.advisor.phone;
+            document.getElementById('adv-email').value = appState.advisor.email;
+            document.getElementById('adv-social').value = appState.advisor.social;
+            document.getElementById('adv-agency').value = appState.advisor.agency;
+            document.getElementById('adv-year').value = appState.advisor.year;
+        }
+
+        function updateAdvisorState() {
+            appState.advisor.name = document.getElementById('adv-name').value;
+            appState.advisor.role = document.getElementById('adv-role').value;
+            appState.advisor.phone = document.getElementById('adv-phone').value;
+            appState.advisor.email = document.getElementById('adv-email').value;
+            appState.advisor.social = document.getElementById('adv-social').value;
+            appState.advisor.agency = document.getElementById('adv-agency').value;
+            appState.advisor.year = document.getElementById('adv-year').value;
+            saveAdvisorToStorage();
+            renderAllSlides();
+        }
+
+        function saveAdvisorToStorage() {
+            try {
+                const { photo, logo, ...textFields } = appState.advisor;
+                localStorage.setItem('ep_advisorText', JSON.stringify(textFields));
+            } catch (e) {}
+        }
+
+        function loadAdvisorFromStorage() {
+            try {
+                const savedText = localStorage.getItem('ep_advisorText');
+                if (savedText) {
+                    const parsed = JSON.parse(savedText);
+                    Object.assign(appState.advisor, parsed);
+                }
+                const savedPhoto = localStorage.getItem('ep_advisorPhoto');
+                if (savedPhoto) appState.advisor.photo = savedPhoto;
+                const savedLogo = localStorage.getItem('ep_brandLogo');
+                if (savedLogo) {
+                    appState.advisor.logo = savedLogo;
+                    // Normalizar logos guardados previamente para garantizar dimensiones exactas en PDF
+                    normalizeLogoDataUrl(savedLogo, (normalizedUrl) => {
+                        appState.advisor.logo = normalizedUrl;
+                        updateImageControlsUI();
+                        renderAllSlides();
+                    });
+                }
+            } catch (e) {}
+            syncAdvisorInputsFromState();
+            updateImageControlsUI();
+        }
+
+        /**
+         * Ajusta cualquier logo dentro de un lienzo transparente proporcional (400x300)
+         * centrado sin deformar la imagen, evitando fallos de renderizado en html2canvas.
+         */
+        function normalizeLogoDataUrl(sourceUrl, callback) {
+            const img = new Image();
+            img.onload = () => {
+                try {
+                    const targetW = 400;
+                    const targetH = 300;
+                    const canvas = document.createElement('canvas');
+                    canvas.width = targetW;
+                    canvas.height = targetH;
+                    const ctx = canvas.getContext('2d');
+                    ctx.clearRect(0, 0, targetW, targetH);
+
+                    const scale = Math.min(targetW / img.width, targetH / img.height);
+                    const drawW = Math.round(img.width * scale);
+                    const drawH = Math.round(img.height * scale);
+                    const dx = Math.round((targetW - drawW) / 2);
+                    const dy = Math.round((targetH - drawH) / 2);
+
+                    ctx.drawImage(img, dx, dy, drawW, drawH);
+                    callback(canvas.toDataURL('image/png'));
+                } catch (e) {
+                    callback(sourceUrl);
+                }
+            };
+            img.onerror = () => callback(sourceUrl);
+            img.src = sourceUrl;
+        }
+
+        /**
+         * Procesa Foto del Asesor (recorte proporcional exacto para evitar estiramiento en PDF)
+         * y Logo Propio (centrado proporcional en lienzo 400x300 con transparencia).
+         */
+        function handleImageUpload(event, targetField) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const finalizeUpload = (dataUrl) => {
+                    appState.advisor[targetField] = dataUrl;
+                    const storageKey = targetField === 'photo' ? 'ep_advisorPhoto' : 'ep_brandLogo';
+                    try {
+                        localStorage.setItem(storageKey, dataUrl);
+                    } catch (err) {
+                        console.warn('Imagen demasiado grande para localStorage, se conservará en esta sesión.');
+                    }
+
+                    updateImageControlsUI();
+                    renderAllSlides();
+                    showToast(targetField === 'photo' ? 'Foto del asesor cargada correctamente.' : 'Logo cargado correctamente.', 'success');
+                };
+
+                if (targetField === 'logo') {
+                    normalizeLogoDataUrl(e.target.result, finalizeUpload);
+                    return;
+                }
+
+                const img = new Image();
+                img.onload = () => {
+                    try {
+                        const canvas = document.createElement('canvas');
+                        const ctx = canvas.getContext('2d');
+                        // Recorte centrado exacto al marco 208x240 (416x480 Retina)
+                        const targetW = 416;
+                        const targetH = 480;
+                        canvas.width = targetW;
+                        canvas.height = targetH;
+
+                        const imgRatio = img.width / img.height;
+                        const targetRatio = targetW / targetH;
+                        let sx = 0, sy = 0, sw = img.width, sh = img.height;
+
+                        if (imgRatio > targetRatio) {
+                            sw = img.height * targetRatio;
+                            sx = (img.width - sw) / 2;
+                        } else {
+                            sh = img.width / targetRatio;
+                            sy = (img.height - sh) / 2;
+                        }
+
+                        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+                        finalizeUpload(canvas.toDataURL('image/jpeg', 0.92));
+                    } catch (err) {
+                        console.error('Error procesando imagen:', err);
+                        showToast('No se pudo procesar la imagen seleccionada.', 'error');
+                    }
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function clearImage(targetField) {
+            appState.advisor[targetField] = null;
+            const storageKey = targetField === 'photo' ? 'ep_advisorPhoto' : 'ep_brandLogo';
+            try {
+                localStorage.removeItem(storageKey);
+            } catch (e) {}
+            const inputId = targetField === 'photo' ? 'input-advisor-photo' : 'input-brand-logo';
+            const inputEl = document.getElementById(inputId);
+            if (inputEl) inputEl.value = '';
+            updateImageControlsUI();
+            renderAllSlides();
+            showToast(targetField === 'photo' ? 'Foto del asesor eliminada.' : 'Logo restaurado al predeterminado.', 'info');
+        }
+
+        function updateImageControlsUI() {
+            const photoThumb = document.getElementById('thumb-advisor-photo');
+            const photoLbl = document.getElementById('lbl-advisor-photo');
+            const btnClearPhoto = document.getElementById('btn-clear-photo');
+
+            if (appState.advisor.photo) {
+                photoThumb.innerHTML = `<img src="${appState.advisor.photo}" class="w-10 h-10 rounded-lg object-cover border border-brandCyan-500 shadow-sm" alt="Foto">`;
+                photoLbl.textContent = 'Cambiar Foto';
+                btnClearPhoto.classList.remove('hidden');
+            } else {
+                photoThumb.innerHTML = `<i class="fa-solid fa-user-tie text-brandCyan-600 text-lg"></i>`;
+                photoLbl.textContent = 'Foto del Asesor';
+                btnClearPhoto.classList.add('hidden');
+            }
+
+            const logoThumb = document.getElementById('thumb-brand-logo');
+            const logoLbl = document.getElementById('lbl-brand-logo');
+            const btnClearLogo = document.getElementById('btn-clear-logo');
+
+            if (appState.advisor.logo) {
+                logoThumb.innerHTML = `<img src="${appState.advisor.logo}" class="w-10 h-10 rounded-lg object-contain border border-navy-700 bg-white p-0.5 shadow-sm" alt="Logo">`;
+                logoLbl.textContent = 'Cambiar Logo';
+                btnClearLogo.classList.remove('hidden');
+            } else {
+                logoThumb.innerHTML = `<i class="fa-solid fa-shield-halved text-navy-800 text-lg"></i>`;
+                logoLbl.textContent = 'Logo Cierre (Opc.)';
+                btnClearLogo.classList.add('hidden');
+            }
+        }
+
+        function clearClientData() {
+            appState.clientName = '';
+            appState.ageStart = '';
+            appState.ageMid = '';
+            appState.ageRetire = 65;
+
+            appState.options.forEach((opt) => {
+                opt.filename = '';
+                opt.pdfData = null;
+                opt.isManualOverride = false;
+                opt.saUdi = 0;
+                opt.annualUdi = 0;
+                opt.midFundUdi = 0;
+                opt.midPolicyYear = 10;
+                opt.retireFundUdi = 0;
+                opt.retirePolicyYear = 30;
+                opt.extraFirstYearMxn = 0;
+                opt.hasBait = true;
+                opt.hasBit = true;
+                opt.hasBma = true;
+            });
+
+            syncGlobalInputsFromState();
+            syncOptionInputsFromState();
+            renderAllSlides();
+            showToast('Datos del cliente y corridas limpiados. Listo para una nueva propuesta.', 'info');
+        }
+
+        function loadSampleData() {
+            appState.clientName = 'LUZ KRYSTEL CANO ROCHA';
+            appState.ageStart = 32;
+            appState.ageMid = 42;
+            appState.ageRetire = 65;
+            appState.udiBase = 8.95;
+            appState.udiGrowthRate = 4.5;
+
+            appState.options[0] = {
+                ...appState.options[0],
+                filename: '', pdfData: null, isManualOverride: false,
+                saUdi: 120000, annualUdi: 2012, midFundUdi: 13723, midPolicyYear: 11,
+                retireFundUdi: 65340, retirePolicyYear: 34, extraFirstYearMxn: 0, hasBait: true, hasBit: true, hasBma: true
+            };
+            appState.options[1] = {
+                ...appState.options[1],
+                filename: '', pdfData: null, isManualOverride: false,
+                saUdi: 120000, annualUdi: 4022, midFundUdi: 40724, midPolicyYear: 11,
+                retireFundUdi: 194982, retirePolicyYear: 34, extraFirstYearMxn: 0, hasBait: true, hasBit: true, hasBma: true
+            };
+            appState.options[2] = {
+                ...appState.options[2],
+                filename: '', pdfData: null, isManualOverride: false,
+                saUdi: 120000, annualUdi: 4022, midFundUdi: 56807, midPolicyYear: 11,
+                retireFundUdi: 230157, retirePolicyYear: 34, extraFirstYearMxn: 100000, hasBait: true, hasBit: true, hasBma: true
+            };
+
+            syncGlobalInputsFromState();
+            syncOptionInputsFromState();
+            renderAllSlides();
+            showToast('Datos de ejemplo restaurados.', 'info');
+        }
+
+        // =========================================================================
+        // 5. COMPONENTES VISUALES SVG Y PLANTILLAS DE LAS 8 DIAPOSITIVAS
+        // =========================================================================
+
+        function getBrandShieldSVG(size = 150, darkBg = false) {
+            const strokeColor = darkBg ? '#ffffff' : '#132440';
+            const towerColor = darkBg ? '#0b1629' : '#132440';
+            const starColor = darkBg ? '#ffffff' : '#132440';
+            return `
+                <svg width="${size}" height="${size}" viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <g fill="${starColor}">
+                        <polygon points="56,28 59,36 67,36 61,41 63,49 56,44 49,49 51,41 45,36 53,36"/>
+                        <polygon points="85,18 88,26 96,26 90,31 92,39 85,34 78,39 80,31 74,26 82,26"/>
+                        <polygon points="115,18 118,26 126,26 120,31 122,39 115,34 108,39 110,31 104,26 112,26"/>
+                        <polygon points="144,28 147,36 155,36 149,41 151,49 144,44 137,49 139,41 133,36 141,36"/>
+                    </g>
+                    <path d="M100 48 C130 48 156 58 162 66 C164 114 146 164 100 186 C54 164 36 114 38 66 C44 58 70 48 100 48 Z"
+                          fill="#31b2d4" stroke="${strokeColor}" stroke-width="8"/>
+                    <path d="M74 162 L81 94 L76 94 L76 74 L86 74 L86 82 L94 82 L94 74 L106 74 L106 82 L114 82 L114 74 L124 74 L124 94 L119 94 L126 162 Z"
+                          fill="${towerColor}"/>
+                    <path d="M100 112 C104 120 104 128 100 135 C96 128 96 120 100 112 Z" fill="#ffffff"/>
+                    <path d="M100 124 C108 119 112 126 105 132 C102 130 101 127 100 124 Z" fill="#ffffff"/>
+                    <path d="M100 124 C92 119 88 126 95 132 C98 130 99 127 100 124 Z" fill="#ffffff"/>
+                </svg>
+            `;
+        }
+
+        function getUdiCoinSVG() {
+            return `
+                <svg width="230" height="230" viewBox="0 0 240 240" fill="none" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <linearGradient id="goldGrad" x1="20" y1="20" x2="220" y2="220" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#fde68a"/>
+                            <stop offset="45%" stop-color="#f59e0b"/>
+                            <stop offset="100%" stop-color="#b45309"/>
+                        </linearGradient>
+                        <linearGradient id="goldInner" x1="40" y1="40" x2="200" y2="200" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#fef3c7"/>
+                            <stop offset="50%" stop-color="#f5c542"/>
+                            <stop offset="100%" stop-color="#d97706"/>
+                        </linearGradient>
+                    </defs>
+                    <circle cx="120" cy="120" r="110" fill="url(#goldGrad)" stroke="#92400e" stroke-width="4"/>
+                    <circle cx="120" cy="120" r="95" fill="url(#goldInner)" stroke="#fef08a" stroke-width="3" stroke-dasharray="6 4"/>
+                    <circle cx="120" cy="120" r="82" fill="none" stroke="#b45309" stroke-width="2" opacity="0.6"/>
+                    <text x="120" y="136" text-anchor="middle" fill="#78350f" font-family="Montserrat, sans-serif" font-weight="900" font-size="60" letter-spacing="4">UDI</text>
+                    <text x="120" y="162" text-anchor="middle" fill="#92400e" font-family="Inter, sans-serif" font-weight="700" font-size="11" letter-spacing="2">BANCO DE MÉXICO</text>
+                </svg>
+            `;
+        }
+
+        /**
+         * Genera el HTML de una diapositiva de propuesta financiera (Diapositivas 5, 6 y 7).
+         */
+        function buildOptionSlideHTML(opt, optionTitle) {
+            const udiBase = parseFloat(appState.udiBase) || 8.95;
+            const udiMid = getProjectedUdiValue(opt.midPolicyYear);
+            const udiRetire = getProjectedUdiValue(opt.retirePolicyYear);
+
+            const midFundMxn = opt.midFundUdi * udiMid;
+            const retireFundMxn = opt.retireFundUdi * udiRetire;
+            const annualMxn = opt.annualUdi * udiBase;
+
+            const saDeathMxn = opt.saUdi * udiBase;
+            const saAccUdi = opt.saUdi * 2;
+            const saAccMxn = saAccUdi * udiBase;
+            const saColUdi = opt.saUdi * 3;
+            const saColMxn = saColUdi * udiBase;
+
+            const hasExtra = (parseFloat(opt.extraFirstYearMxn) || 0) > 0;
+            const adv = appState.advisor;
+
+            return `
+                <div class="w-full h-full bg-white flex flex-col justify-between relative overflow-hidden">
+                    <!-- Acento decorativo superior -->
+                    <div class="h-2 w-full bg-gradient-to-r from-navy-950 via-brandCyan-500 to-navy-900"></div>
+
+                    <!-- Encabezado -->
+                    <div class="px-10 pt-5 pb-3 flex items-center justify-between border-b border-slate-100 relative z-10">
+                        <div>
+                            <div class="flex items-center gap-2.5 mb-1.5">
+                                <span class="inline-flex items-center justify-center h-6 px-3.5 rounded-full bg-brandCyan-500 text-white text-[10px] font-bold uppercase tracking-wider leading-none">${escapeHtml(optionTitle)}</span>
+                                <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider leading-none">Objetivo Vida • UDI ${appState.udiGrowthRate}% anual</span>
+                            </div>
+                            <h2 class="font-display font-black text-2xl text-navy-900 tracking-tight leading-tight">PROYECTO DE AHORRO Y PROTECCIÓN</h2>
+                        </div>
+                        <div class="text-right">
+                            <p class="text-[10px] uppercase tracking-widest text-slate-400 font-semibold">Preparado para</p>
+                            <p class="font-display font-bold text-sm text-navy-800">${escapeHtml(appState.clientName || 'Cliente')}</p>
+                        </div>
+                    </div>
+
+                    <!-- Cuerpo Principal -->
+                    <div class="px-10 py-3 flex-1 flex flex-col justify-between relative z-10">
+
+                        <!-- LÍNEA DE TIEMPO DEL AHORRO (3 Hitos) -->
+                        <div class="relative pt-1">
+                            <div class="absolute top-[34px] left-20 right-20 h-1.5 bg-gradient-to-r from-navy-900 via-brandCyan-500 to-emerald-500 rounded-full"></div>
+
+                            <div class="grid grid-cols-3 gap-5 relative z-10">
+                                <!-- Hito 1: HOY INICIAS -->
+                                <div class="flex flex-col items-center text-center">
+                                    <div class="w-16 h-16 rounded-2xl bg-navy-900 text-white flex flex-col items-center justify-center shadow-lg border-4 border-white mb-2">
+                                        <span class="font-display font-black text-xl leading-none">${appState.ageStart || '--'}</span>
+                                        <span class="text-[8px] uppercase tracking-wider text-brandCyan-400 font-bold leading-none mt-1">AÑOS</span>
+                                    </div>
+                                    <div class="bg-slate-50 border border-slate-200 rounded-2xl p-3 w-full min-h-[112px] flex flex-col justify-center">
+                                        <p class="font-display font-extrabold text-xs text-navy-900 uppercase tracking-wide">HOY INICIAS</p>
+                                        <p class="text-[11px] text-slate-500 mt-1">Comienzas a blindar tu futuro y proteger a tu familia.</p>
+                                        ${hasExtra ? `
+                                            <div class="mt-2 bg-amber-50 border border-amber-300 rounded-xl px-2 py-1">
+                                                <p class="text-[9px] font-bold text-amber-800 uppercase leading-tight">Aportación Adicional Año 1 (Opcional)</p>
+                                                <p class="font-display font-black text-sm text-amber-900">${formatCurrency(opt.extraFirstYearMxn)} MXN</p>
+                                            </div>
+                                        ` : `
+                                            <div class="mt-2 inline-flex items-center justify-center gap-1.5 text-[11px] font-bold text-brandCyan-600">
+                                                <i class="fa-solid fa-shield-heart"></i><span>Protección inmediata</span>
+                                            </div>
+                                        `}
+                                    </div>
+                                </div>
+
+                                <!-- Hito 2: FONDO 10 AÑOS -->
+                                <div class="flex flex-col items-center text-center">
+                                    <div class="w-16 h-16 rounded-2xl bg-brandCyan-500 text-white flex flex-col items-center justify-center shadow-lg border-4 border-white mb-2">
+                                        <span class="font-display font-black text-xl leading-none">${appState.ageMid || '--'}</span>
+                                        <span class="text-[8px] uppercase tracking-wider text-white font-bold leading-none mt-1">AÑOS</span>
+                                    </div>
+                                    <div class="bg-brandCyan-500/10 border border-brandCyan-500/30 rounded-2xl p-3 w-full min-h-[112px] flex flex-col justify-center">
+                                        <p class="font-display font-extrabold text-xs text-brandCyan-600 uppercase tracking-wide">FONDO 10 AÑOS</p>
+                                        <p class="font-display font-bold text-sm text-navy-800 mt-1">${formatNumber(opt.midFundUdi)} UDIS</p>
+                                        <p class="font-display font-black text-xl text-navy-950 tracking-tight mt-0.5">${formatCurrency(midFundMxn)} <span class="text-[10px] font-bold text-slate-500">PESOS</span></p>
+                                        <p class="text-[9px] text-slate-500 mt-1">Proyección año ${opt.midPolicyYear} (UDI $${udiMid.toFixed(2)})</p>
+                                    </div>
+                                </div>
+
+                                <!-- Hito 3: FONDO DE RETIRO -->
+                                <div class="flex flex-col items-center text-center">
+                                    <div class="w-16 h-16 rounded-2xl bg-emerald-600 text-white flex flex-col items-center justify-center shadow-lg border-4 border-white mb-2">
+                                        <span class="font-display font-black text-xl leading-none">${appState.ageRetire || '--'}</span>
+                                        <span class="text-[8px] uppercase tracking-wider text-emerald-100 font-bold leading-none mt-1">AÑOS</span>
+                                    </div>
+                                    <div class="bg-gradient-to-br from-navy-900 to-navy-800 text-white rounded-2xl p-3 w-full min-h-[112px] flex flex-col justify-center shadow-lg">
+                                        <p class="font-display font-extrabold text-xs text-brandGold-400 uppercase tracking-wide">FONDO DE RETIRO</p>
+                                        <p class="font-display font-bold text-sm text-brandCyan-400 mt-1">${formatNumber(opt.retireFundUdi)} UDIS</p>
+                                        <p class="font-display font-black text-xl text-white tracking-tight mt-0.5">${formatCurrency(retireFundMxn)} <span class="text-[10px] font-bold text-slate-300">PESOS</span></p>
+                                        <p class="text-[9px] text-slate-300 mt-1">Proyección año ${opt.retirePolicyYear} (UDI $${udiRetire.toFixed(2)})</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- BLOQUE INFERIOR: PROTECCIÓN + BENEFICIOS ADICIONALES + APORTACIÓN -->
+                        <div class="grid grid-cols-12 gap-4 items-stretch mt-2">
+                            <!-- Coberturas de Fallecimiento -->
+                            <div class="col-span-5 bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex flex-col justify-center">
+                                <div class="flex items-center gap-2 mb-2">
+                                    <i class="fa-solid fa-umbrella text-brandCyan-600 text-sm"></i>
+                                    <h3 class="font-display font-extrabold text-xs text-navy-900 uppercase tracking-wide">Protección por Fallecimiento</h3>
+                                </div>
+                                <div class="space-y-1.5 text-[11px]">
+                                    <div class="flex items-center justify-between ${opt.hasBma ? 'border-b border-slate-200/80 pb-1' : ''}">
+                                        <span class="text-slate-600 font-medium">Fallecimiento</span>
+                                        <span class="font-bold text-navy-900">${formatNumber(opt.saUdi)} UDIS <span class="text-slate-400">|</span> ${formatCurrency(saDeathMxn)}</span>
+                                    </div>
+                                    ${opt.hasBma ? `
+                                        <div class="flex items-center justify-between border-b border-slate-200/80 pb-1">
+                                            <span class="text-slate-600 font-medium">Muerte Accidental</span>
+                                            <span class="font-bold text-navy-900">${formatNumber(saAccUdi)} UDIS <span class="text-slate-400">|</span> ${formatCurrency(saAccMxn)}</span>
+                                        </div>
+                                        <div class="flex items-center justify-between">
+                                            <span class="text-slate-600 font-medium">Accidente Colectivo</span>
+                                            <span class="font-bold text-navy-900">${formatNumber(saColUdi)} UDIS <span class="text-slate-400">|</span> ${formatCurrency(saColMxn)}</span>
+                                        </div>
+                                    ` : `
+                                        <p class="text-[10px] text-slate-400 pt-1 italic">Cobertura básica por fallecimiento (sin BMA).</p>
+                                    `}
+                                </div>
+                            </div>
+
+                            <!-- Beneficios Adicionales -->
+                            <div class="col-span-3 bg-slate-50 border border-slate-200 rounded-2xl p-3.5 flex flex-col justify-center">
+                                <div class="flex items-center gap-1.5 mb-2">
+                                    <i class="fa-solid fa-star text-brandGold-500 text-xs"></i>
+                                    <h3 class="font-display font-extrabold text-[11px] text-navy-900 uppercase tracking-wide">Beneficios Incluidos</h3>
+                                </div>
+                                <div class="space-y-2 text-[10px]">
+                                    ${opt.hasBait ? `
+                                        <div class="flex items-start gap-1.5">
+                                            <i class="fa-solid fa-circle-check text-emerald-600 mt-0.5"></i>
+                                            <div>
+                                                <p class="font-bold text-navy-900 leading-tight">Invalidez Total y Permanente</p>
+                                                <p class="text-slate-500 font-semibold">${formatNumber(opt.saUdi)} UDIS (${formatCurrency(saDeathMxn)})</p>
+                                            </div>
+                                        </div>
+                                    ` : ''}
+                                    ${opt.hasBit ? `
+                                        <div class="flex items-start gap-1.5">
+                                            <i class="fa-solid fa-circle-check text-emerald-600 mt-0.5"></i>
+                                            <div>
+                                                <p class="font-bold text-navy-900 leading-tight">Suspensión de Pago de Primas</p>
+                                                <p class="text-slate-500">Tu plan continúa protegido sin costo</p>
+                                            </div>
+                                        </div>
+                                    ` : ''}
+                                    ${!opt.hasBait && !opt.hasBit ? `<p class="text-slate-400 italic">Cobertura básica de vida y ahorro.</p>` : ''}
+                                </div>
+                            </div>
+
+                            <!-- Aportación Anual Destacada -->
+                            <div class="col-span-4 bg-gradient-to-br from-brandCyan-600 to-navy-900 text-white rounded-2xl p-4 flex flex-col justify-center text-center shadow-lg">
+                                <p class="text-[10px] uppercase tracking-widest text-brandCyan-400 font-bold mb-1">Tu Aportación Anual</p>
+                                <p class="font-display font-black text-2xl tracking-tight leading-none">${formatNumber(opt.annualUdi)} UDIS</p>
+                                <div class="my-1.5 h-px bg-white/20 w-3/4 mx-auto"></div>
+                                <p class="font-display font-extrabold text-lg text-brandGold-400 leading-none">${formatCurrency(annualMxn)} <span class="text-xs font-semibold text-white">PESOS</span></p>
+                                <p class="text-[9px] text-slate-200 mt-1.5">Calculado al valor UDI actual ($${udiBase.toFixed(2)})</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Pie de página -->
+                    <div class="px-10 py-2.5 bg-navy-950 text-white flex items-center justify-between text-[10px]">
+                        <span class="font-semibold text-brandCyan-400">${escapeHtml(adv.year)} | Tu retiro comienza aquí</span>
+                        <span class="text-slate-300 italic">Ahorrar hoy es regalarte tranquilidad mañana</span>
+                    </div>
+                </div>
+            `;
+        }
+
+        /**
+         * Renderiza todas las 8 diapositivas en el área de vista previa.
+         */
+        function renderAllSlides() {
+            const container = document.getElementById('slides-preview-container');
+            const adv = appState.advisor;
+            const udi10 = getProjectedUdiValue(10);
+            const udi20 = getProjectedUdiValue(20);
+            const udi30 = getProjectedUdiValue(30);
+
+            const slidesHTML = [
+                // DIAPOSITIVA 1: PORTADA
+                `
+                <div class="w-full h-full bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 text-white flex flex-col justify-between relative overflow-hidden">
+                    <div class="absolute -right-24 -top-24 w-96 h-96 rounded-full bg-brandCyan-500/15 blur-2xl"></div>
+                    <div class="absolute -left-24 -bottom-24 w-80 h-80 rounded-full bg-brandCyan-400/10 blur-2xl"></div>
+
+                    <div class="flex-1 grid grid-cols-12 items-center px-14 gap-10 relative z-10">
+                        <!-- Escudo Institucional (fijo en portada) -->
+                        <div class="col-span-5 flex flex-col items-center justify-center">
+                            <div class="bg-white rounded-[36px] p-6 shadow-2xl border-4 border-brandCyan-400/40 flex flex-col items-center justify-center w-[248px] h-[236px]">
+                                ${getBrandShieldSVG(150, false)}
+                                <div class="mt-2 text-center">
+                                    <p class="font-display font-black text-navy-950 text-lg tracking-[0.2em] leading-none">ESTRATEGIA</p>
+                                    <p class="font-display font-black text-navy-950 text-lg tracking-[0.2em] leading-tight">PATRIMONIAL</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Título y Cliente -->
+                        <div class="col-span-7 space-y-5">
+                            <div class="inline-flex items-center justify-center h-7 px-4 rounded-full bg-brandCyan-500/20 border border-brandCyan-400/40 text-brandCyan-400 text-xs font-bold tracking-widest uppercase leading-none">
+                                Seguros Monterrey New York Life
+                            </div>
+                            <div>
+                                <p class="font-display font-bold text-brandCyan-400 text-xl tracking-[0.25em] uppercase">PROPUESTA</p>
+                                <h1 class="font-display font-black text-5xl leading-[1.08] tracking-tight mt-1">PROYECTO<br>DE VIDA</h1>
+                            </div>
+                            <p class="text-slate-300 text-base font-medium max-w-md leading-relaxed">
+                                Protección financiera inteligente para ti y para quienes más amas.
+                            </p>
+                            <div class="pt-3 border-t border-white/15">
+                                <p class="text-[11px] uppercase tracking-widest text-brandCyan-400 font-semibold">Diseñado especialmente para:</p>
+                                <p class="font-display font-extrabold text-xl text-white mt-0.5">${escapeHtml(appState.clientName || 'Cliente')}</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-14 py-4 bg-navy-950/80 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-300 relative z-10">
+                        <span class="font-semibold text-white">${escapeHtml(adv.agency)}</span>
+                        <span class="text-slate-400 text-[10px]">Documento confidencial de uso exclusivo para el contratante</span>
+                    </div>
+                </div>
+                `,
+
+                // DIAPOSITIVA 2: DATOS DEL ASESOR
+                `
+                <div class="w-full h-full bg-white flex flex-col justify-between relative overflow-hidden">
+                    <div class="h-2 w-full bg-gradient-to-r from-navy-950 via-brandCyan-500 to-navy-900"></div>
+
+                    <div class="px-12 pt-7 pb-3 border-b border-slate-100 flex items-center justify-between">
+                        <div>
+                            <span class="text-xs font-bold uppercase tracking-widest text-brandCyan-600">Acompañamiento Profesional</span>
+                            <h2 class="font-display font-black text-3xl text-navy-900">DATOS DEL ASESOR</h2>
+                        </div>
+                        <div class="inline-flex items-center justify-center h-7 px-4 rounded-full bg-navy-900 text-white text-xs font-bold leading-none">
+                            Asesor Certificado CNSF
+                        </div>
+                    </div>
+
+                    <div class="px-12 py-5 flex-1 grid grid-cols-12 gap-8 items-center">
+                        <!-- Foto del Asesor -->
+                        <div class="col-span-4 flex flex-col items-center">
+                            <div class="w-52 h-60 rounded-[28px] border-4 border-navy-900 overflow-hidden shadow-xl bg-gradient-to-b from-slate-100 to-slate-200 flex items-center justify-center relative">
+                                ${adv.photo
+                                    ? `<img src="${adv.photo}" style="width:100%; height:100%; display:inline-block;" alt="Asesor">`
+                                    : `<div class="text-center p-4">
+                                            <i class="fa-solid fa-user-tie text-7xl text-navy-800/40 mb-3"></i>
+                                            <p class="text-xs font-semibold text-slate-500">Sube tu foto en el panel izquierdo</p>
+                                       </div>`
+                                }
+                            </div>
+                        </div>
+
+                        <!-- Información y Credenciales -->
+                        <div class="col-span-8 space-y-5">
+                            <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5">
+                                <p class="text-[11px] font-bold uppercase tracking-widest text-brandCyan-600 mb-1">Mis Datos Personales</p>
+                                <h3 class="font-display font-black text-2xl text-navy-900">${escapeHtml(adv.name)}</h3>
+                                <p class="text-sm font-semibold text-slate-600 mt-0.5">${escapeHtml(adv.role)}</p>
+
+                                <div class="grid grid-cols-2 gap-3 mt-4 pt-4 border-t border-slate-200 text-xs">
+                                    <div class="flex items-center gap-2.5 text-navy-900 font-semibold">
+                                        <span class="w-8 h-8 rounded-lg bg-brandCyan-500/15 text-brandCyan-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-phone"></i></span>
+                                        <span>${escapeHtml(adv.phone)}</span>
+                                    </div>
+                                    <div class="flex items-center gap-2.5 text-navy-900 font-semibold">
+                                        <span class="w-8 h-8 rounded-lg bg-brandCyan-500/15 text-brandCyan-600 flex items-center justify-center shrink-0"><i class="fa-brands fa-instagram"></i></span>
+                                        <span>${escapeHtml(adv.social)}</span>
+                                    </div>
+                                    <div class="col-span-2 flex items-center gap-2.5 text-navy-900 font-semibold">
+                                        <span class="w-8 h-8 rounded-lg bg-brandCyan-500/15 text-brandCyan-600 flex items-center justify-center shrink-0"><i class="fa-solid fa-envelope"></i></span>
+                                        <span>${escapeHtml(adv.email)}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-4">
+                                <div class="bg-navy-900 text-white rounded-2xl p-4 flex items-center gap-3.5 shadow-md">
+                                    <div class="w-11 h-11 rounded-xl bg-brandCyan-500/20 text-brandCyan-400 flex items-center justify-center text-xl shrink-0">
+                                        <i class="fa-solid fa-certificate"></i>
+                                    </div>
+                                    <div>
+                                        <p class="font-display font-extrabold text-xs uppercase text-brandCyan-400">Asesor Certificado</p>
+                                        <p class="text-[11px] text-slate-300 leading-tight mt-0.5">Comisión Nacional de Seguros y Fianzas (CNSF)</p>
+                                    </div>
+                                </div>
+                                <div class="bg-navy-900 text-white rounded-2xl p-4 flex items-center gap-3.5 shadow-md">
+                                    <div class="w-11 h-11 rounded-xl bg-brandCyan-500/20 text-brandCyan-400 flex items-center justify-center text-xl shrink-0">
+                                        <i class="fa-solid fa-building-shield"></i>
+                                    </div>
+                                    <div>
+                                        <p class="font-display font-extrabold text-xs uppercase text-brandCyan-400">Asesor Autorizado</p>
+                                        <p class="text-[11px] text-slate-300 leading-tight mt-0.5">Seguros Monterrey New York Life</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-12 py-3 bg-navy-950 text-white flex items-center justify-between text-[11px]">
+                        <span class="font-semibold text-brandCyan-400">${escapeHtml(adv.year)} | Soy asesor certificado</span>
+                        <span class="text-slate-300 italic">Tu futuro financiero merece una asesoría profesional</span>
+                    </div>
+                </div>
+                `,
+
+                // DIAPOSITIVA 3: BENEFICIOS CLAVE
+                `
+                <div class="w-full h-full bg-white flex flex-col justify-between relative overflow-hidden">
+                    <div class="h-2 w-full bg-gradient-to-r from-navy-950 via-brandCyan-500 to-navy-900"></div>
+
+                    <div class="px-12 pt-7 pb-3 border-b border-slate-100 flex items-center justify-between">
+                        <div>
+                            <span class="text-xs font-bold uppercase tracking-widest text-brandCyan-600">¿Por qué un Proyecto de Vida?</span>
+                            <h2 class="font-display font-black text-3xl text-navy-900">BENEFICIOS CLAVE</h2>
+                        </div>
+                        <div class="inline-flex items-center justify-center h-7 px-4 rounded-full bg-navy-900 text-white text-xs font-bold leading-none">
+                            4 Pilares Patrimoniales
+                        </div>
+                    </div>
+
+                    <div class="px-12 py-5 flex-1 grid grid-cols-2 gap-5 items-center">
+                        <!-- Beneficio 01 -->
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 flex gap-4 items-start h-full">
+                            <div class="w-14 h-14 rounded-2xl bg-navy-900 text-brandCyan-400 font-display font-black text-2xl flex items-center justify-center shrink-0 shadow-md"><span class="leading-none">01</span></div>
+                            <div>
+                                <h3 class="font-display font-bold text-base text-navy-900 mb-1">Disciplina para tu retiro</h3>
+                                <p class="text-xs text-slate-600 leading-relaxed">Un seguro de vida con ahorro te permite construir tu retiro con disciplina, constancia y metas claras desde hoy.</p>
+                            </div>
+                        </div>
+
+                        <!-- Beneficio 02 -->
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 flex gap-4 items-start h-full">
+                            <div class="w-14 h-14 rounded-2xl bg-brandCyan-500 text-white font-display font-black text-2xl flex items-center justify-center shrink-0 shadow-md"><span class="leading-none">02</span></div>
+                            <div>
+                                <h3 class="font-display font-bold text-base text-navy-900 mb-1">Protección que trasciende el tiempo</h3>
+                                <p class="text-xs text-slate-600 leading-relaxed">Proteges a tu familia hoy ante cualquier imprevisto mientras aseguras tu tranquilidad y libertad financiera mañana.</p>
+                            </div>
+                        </div>
+
+                        <!-- Beneficio 03 -->
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-5 flex gap-4 items-start h-full">
+                            <div class="w-14 h-14 rounded-2xl bg-brandCyan-600 text-white font-display font-black text-2xl flex items-center justify-center shrink-0 shadow-md"><span class="leading-none">03</span></div>
+                            <div>
+                                <h3 class="font-display font-bold text-base text-navy-900 mb-1">Crecimiento y protección de tu dinero</h3>
+                                <p class="text-xs text-slate-600 leading-relaxed">Tu ahorro crece de forma ordenada, blindado contra la inflación y respaldado a largo plazo.</p>
+                            </div>
+                        </div>
+
+                        <!-- Beneficio 04 -->
+                        <div class="bg-gradient-to-br from-navy-900 to-navy-800 text-white rounded-2xl p-5 flex gap-4 items-start h-full shadow-lg">
+                            <div class="w-14 h-14 rounded-2xl bg-brandGold-400 text-navy-950 font-display font-black text-2xl flex items-center justify-center shrink-0 shadow-md"><span class="leading-none">04</span></div>
+                            <div>
+                                <h3 class="font-display font-bold text-base text-white mb-1">Con la mejor compañía de México</h3>
+                                <p class="text-xs text-slate-300 leading-relaxed">Respaldado por <strong class="text-brandCyan-400">Seguros Monterrey New York Life</strong>, con más de 180 años de solidez en el mercado mundial.</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-12 py-3 bg-navy-950 text-white flex items-center justify-between text-[11px]">
+                        <span class="font-semibold text-brandCyan-400">${escapeHtml(adv.year)} | Proyecto de Vida</span>
+                        <span class="text-slate-300 italic">El futuro no se improvisa, se diseña</span>
+                    </div>
+                </div>
+                `,
+
+                // DIAPOSITIVA 4: ¿POR QUÉ CONSIDERAR LA UDI?
+                `
+                <div class="w-full h-full bg-navy-950 text-white flex flex-col justify-between relative overflow-hidden">
+                    <div class="px-12 pt-7 pb-3 border-b border-white/10 flex items-center justify-between">
+                        <div>
+                            <span class="text-xs font-bold uppercase tracking-widest text-brandGold-400">Blinda tu Poder Adquisitivo</span>
+                            <h2 class="font-display font-black text-3xl text-white">¿POR QUÉ CONSIDERAR LA UDI?</h2>
+                        </div>
+                        <div class="inline-flex items-center justify-center h-7 px-4 rounded-full bg-brandGold-400/20 border border-brandGold-400/40 text-brandGold-400 text-xs font-bold leading-none">
+                            Proyección ${appState.udiGrowthRate}% anual
+                        </div>
+                    </div>
+
+                    <div class="px-12 py-5 flex-1 grid grid-cols-12 gap-8 items-center">
+                        <!-- Moneda UDI y Proyección -->
+                        <div class="col-span-5 flex flex-col items-center">
+                            <div class="bg-white/5 border border-white/10 rounded-[32px] p-5 flex flex-col items-center w-full">
+                                ${getUdiCoinSVG()}
+                                <div class="grid grid-cols-3 gap-2 w-full mt-3 text-center">
+                                    <div class="bg-navy-900 rounded-xl p-2 border border-white/10">
+                                        <p class="text-[9px] text-slate-400 uppercase font-bold">Hoy</p>
+                                        <p class="font-display font-extrabold text-sm text-brandGold-400">$${Number(appState.udiBase).toFixed(2)}</p>
+                                    </div>
+                                    <div class="bg-navy-900 rounded-xl p-2 border border-white/10">
+                                        <p class="text-[9px] text-slate-400 uppercase font-bold">En 10 años</p>
+                                        <p class="font-display font-extrabold text-sm text-brandCyan-400">$${udi10.toFixed(2)}</p>
+                                    </div>
+                                    <div class="bg-navy-900 rounded-xl p-2 border border-white/10">
+                                        <p class="text-[9px] text-slate-400 uppercase font-bold">En 30 años</p>
+                                        <p class="font-display font-extrabold text-sm text-emerald-400">$${udi30.toFixed(2)}</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3 Razones -->
+                        <div class="col-span-7 space-y-4">
+                            <div class="bg-white/5 border border-white/10 rounded-2xl p-4 flex items-start gap-4">
+                                <div class="w-11 h-11 rounded-xl bg-brandGold-400 text-navy-950 flex items-center justify-center text-lg shrink-0 shadow">
+                                    <i class="fa-solid fa-shield-halved"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-display font-extrabold text-sm text-brandGold-400 uppercase">Protección contra la inflación</h3>
+                                    <p class="text-xs text-slate-300 mt-1 leading-relaxed">Garantiza que tu dinero no pierda poder adquisitivo a través del tiempo, ya que su valor se actualiza diariamente con la inflación.</p>
+                                </div>
+                            </div>
+
+                            <div class="bg-white/5 border border-white/10 rounded-2xl p-4 flex items-start gap-4">
+                                <div class="w-11 h-11 rounded-xl bg-brandCyan-500 text-white flex items-center justify-center text-lg shrink-0 shadow">
+                                    <i class="fa-solid fa-chart-line"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-display font-extrabold text-sm text-brandCyan-400 uppercase">Crecimiento estable y predecible</h3>
+                                    <p class="text-xs text-slate-300 mt-1 leading-relaxed">Es una opción mucho más estable que el dólar, ya que su trayectoria histórica ha sido continua, constante y sin caídas abruptas.</p>
+                                </div>
+                            </div>
+
+                            <div class="bg-white/5 border border-white/10 rounded-2xl p-4 flex items-start gap-4">
+                                <div class="w-11 h-11 rounded-xl bg-emerald-500 text-white flex items-center justify-center text-lg shrink-0 shadow">
+                                    <i class="fa-solid fa-piggy-bank"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-display font-extrabold text-sm text-emerald-400 uppercase">Ahorro que piensa a largo plazo</h3>
+                                    <p class="text-xs text-slate-300 mt-1 leading-relaxed">En horizontes de 10 a 30 años, la UDI ha demostrado ser uno de los instrumentos más sólidos para construir patrimonio real (ej. en 20 años: $${udi20.toFixed(2)} MXN).</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-12 py-3 bg-black/30 border-t border-white/10 flex items-center justify-between text-[11px]">
+                        <span class="font-semibold text-brandGold-400">${escapeHtml(adv.year)} | Protección de tu dinero</span>
+                        <span class="text-slate-300 italic">Cuando tu ahorro crece al ritmo de la inflación, tu futuro deja de perder valor</span>
+                    </div>
+                </div>
+                `,
+
+                // DIAPOSITIVAS 5, 6 y 7: PROPUESTAS FINANCIERAS
+                buildOptionSlideHTML(appState.options[0], appState.options[0].title),
+                buildOptionSlideHTML(appState.options[1], appState.options[1].title),
+                buildOptionSlideHTML(appState.options[2], appState.options[2].title),
+
+                // DIAPOSITIVA 8: CIERRE / GRACIAS
+                `
+                <div class="w-full h-full bg-gradient-to-br from-navy-950 via-navy-900 to-navy-800 text-white flex flex-col justify-between relative overflow-hidden">
+                    <div class="absolute -left-24 -top-24 w-96 h-96 rounded-full bg-brandCyan-500/15 blur-2xl"></div>
+                    <div class="absolute -right-24 -bottom-24 w-96 h-96 rounded-full bg-brandGold-400/10 blur-2xl"></div>
+
+                    <div class="flex-1 flex flex-col items-center justify-center text-center px-16 relative z-10">
+                        <div class="mb-5 flex items-center justify-center">
+                            ${adv.logo
+                                ? `<div class="bg-white rounded-[28px] p-4 shadow-2xl border-4 border-brandCyan-400/40 flex items-center justify-center w-[200px] h-[156px]">
+                                       <img src="${adv.logo}" width="168" height="126" style="width:168px; height:126px;" alt="Logo">
+                                   </div>`
+                                : getBrandShieldSVG(150, true)
+                            }
+                        </div>
+                        <h2 class="font-display font-black text-5xl tracking-[0.2em] text-white mb-3">GRACIAS</h2>
+                        <p class="text-base text-slate-300 max-w-xl leading-relaxed">
+                            Gracias por permitirnos acompañarte en una decisión tan importante para tu tranquilidad y el patrimonio de quienes más amas.
+                        </p>
+
+                        <div class="mt-7 bg-white/10 border border-white/15 rounded-2xl px-7 py-3.5 flex items-center gap-6 text-xs">
+                            <div class="flex items-center gap-2 font-semibold">
+                                <i class="fa-solid fa-user-tie text-brandCyan-400"></i>
+                                <span>${escapeHtml(adv.name)}</span>
+                            </div>
+                            <span class="text-white/30">|</span>
+                            <div class="flex items-center gap-2 font-semibold">
+                                <i class="fa-solid fa-phone text-brandCyan-400"></i>
+                                <span>${escapeHtml(adv.phone)}</span>
+                            </div>
+                            <span class="text-white/30">|</span>
+                            <div class="flex items-center gap-2 font-semibold">
+                                <i class="fa-solid fa-envelope text-brandCyan-400"></i>
+                                <span>${escapeHtml(adv.email)}</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-12 py-3 bg-navy-950/90 border-t border-white/10 flex items-center justify-between text-[11px] relative z-10">
+                        <span class="font-semibold text-brandCyan-400">${escapeHtml(adv.year)} | Estrategia Patrimonial</span>
+                        <span class="text-slate-300">${escapeHtml(adv.agency)}</span>
+                    </div>
+                </div>
+                `
+            ];
+
+            container.innerHTML = slidesHTML.map((html, idx) => `
+                <div id="slide-wrapper-${idx + 1}" class="space-y-1.5">
+                    <div class="flex items-center justify-between px-1">
+                        <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Diapositiva ${idx + 1} de 8</span>
+                    </div>
+                    <div class="slide-stage-wrapper" data-slide-stage>
+                        <div id="slide-canvas-${idx + 1}" class="slide-canvas">
+                            ${html}
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            scaleSlidesToFit();
+        }
+
+        /**
+         * Escala proporcionalmente cada diapositiva 960x540 al ancho disponible en pantalla.
+         */
+        function scaleSlidesToFit() {
+            const stages = document.querySelectorAll('[data-slide-stage]');
+            stages.forEach(stage => {
+                const width = stage.clientWidth;
+                if (!width) return;
+                const scale = width / 960;
+                stage.style.height = `${Math.round(540 * scale)}px`;
+                const canvas = stage.querySelector('.slide-canvas');
+                if (canvas) {
+                    canvas.style.transform = `scale(${scale})`;
+                }
+            });
+        }
+
+        function scrollToSlide(slideNum) {
+            const el = document.getElementById(`slide-wrapper-${slideNum}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+
+        // =========================================================================
+        // 6. EXPORTACIÓN DE LAS 8 DIAPOSITIVAS A PDF EN ALTA RESOLUCIÓN
+        // =========================================================================
+
+        async function exportToPDF() {
+            const modal = document.getElementById('export-modal');
+            const statusText = document.getElementById('export-status-text');
+            const progressBar = document.getElementById('export-progress-bar');
+
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+
+            let staging = null;
+
+            try {
+                // Esperar a que todas las fuentes web (Montserrat / Inter / FontAwesome) carguen
+                if (document.fonts && document.fonts.ready) {
+                    await document.fonts.ready;
+                }
+
+                const { jsPDF } = window.jspdf;
+                const pdf = new jsPDF({
+                    orientation: 'landscape',
+                    unit: 'px',
+                    format: [960, 540],
+                    compress: true
+                });
+
+                const totalSlides = 8;
+
+                // Contenedor fuera de pantalla a escala 1:1 (960x540) para captura exacta
+                staging = document.createElement('div');
+                staging.style.position = 'fixed';
+                staging.style.left = '-9999px';
+                staging.style.top = '0';
+                staging.style.width = '960px';
+                staging.style.height = '540px';
+                staging.style.overflow = 'hidden';
+                staging.style.pointerEvents = 'none';
+                document.body.appendChild(staging);
+
+                for (let i = 1; i <= totalSlides; i++) {
+                    statusText.textContent = `Procesando diapositiva ${i} de ${totalSlides}...`;
+                    progressBar.style.width = `${Math.round((i / totalSlides) * 100)}%`;
+
+                    const originalSlide = document.getElementById(`slide-canvas-${i}`);
+                    const clone = originalSlide.cloneNode(true);
+                    clone.style.transform = 'scale(1)';
+                    clone.style.width = '960px';
+                    clone.style.height = '540px';
+                    staging.innerHTML = '';
+                    staging.appendChild(clone);
+
+                    // Esperar carga y decodificación real de todas las imágenes dentro de la diapositiva
+                    const imgs = Array.from(clone.querySelectorAll('img'));
+                    await Promise.all(imgs.map(async (img) => {
+                        if (!img.complete) {
+                            await new Promise(resolve => {
+                                img.onload = resolve;
+                                img.onerror = resolve;
+                            });
+                        }
+                        if (typeof img.decode === 'function') {
+                            try { await img.decode(); } catch (e) {}
+                        }
+                    }));
+
+                    await new Promise(r => setTimeout(r, 120));
+
+                    const canvas = await html2canvas(clone, {
+                        scale: 2, // Alta resolución (1920x1080)
+                        useCORS: true,
+                        allowTaint: true,
+                        backgroundColor: '#ffffff',
+                        logging: false,
+                        onclone: (clonedDoc) => {
+                            const fixStyle = clonedDoc.createElement('style');
+                            fixStyle.textContent = `img { display: inline-block !important; vertical-align: baseline !important; }`;
+                            clonedDoc.head.appendChild(fixStyle);
+                        }
+                    });
+
+                    const imgData = canvas.toDataURL('image/jpeg', 0.95);
+
+                    if (i > 1) {
+                        pdf.addPage([960, 540], 'landscape');
+                    }
+                    pdf.addImage(imgData, 'JPEG', 0, 0, 960, 540);
+                }
+
+                const safeClient = (appState.clientName || 'Cliente')
+                    .replace(/[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ\s]/g, '')
+                    .trim()
+                    .replace(/\s+/g, '_');
+
+                pdf.save(`Propuesta_Proyecto_Vida_${safeClient}.pdf`);
+                showToast('¡Presentación PDF generada y descargada!', 'success');
+            } catch (error) {
+                console.error('Error exportando PDF:', error);
+                showToast('Ocurrió un error al exportar el PDF. Intenta nuevamente.', 'error');
+            } finally {
+                if (staging && staging.parentNode) {
+                    staging.parentNode.removeChild(staging);
+                }
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        // =========================================================================
+        // 7. INICIALIZACIÓN
+        // =========================================================================
+        window.addEventListener('resize', scaleSlidesToFit);
+        window.addEventListener('DOMContentLoaded', () => {
+            loadAdvisorFromStorage();
+            syncGlobalInputsFromState();
+            syncOptionInputsFromState();
+            renderAllSlides();
+        });
+    </script>
+</body>
+</html>
