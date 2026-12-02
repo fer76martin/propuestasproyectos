@@ -176,7 +176,7 @@
                         </div>
                         <div>
                             <label class="block text-[11px] font-semibold text-slate-600 mb-1">Edad Retiro</label>
-                            <input type="number" id="input-age-retire" min="40" max="90" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateGlobalState()">
+                            <input type="number" id="input-age-retire" min="30" max="99" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateGlobalState()">
                         </div>
                     </div>
 
@@ -215,6 +215,16 @@
                 <p class="text-xs text-slate-500 leading-relaxed">
                     Sube los 3 archivos PDF de Seguros Monterrey. El sistema leerá las tablas en UDIS y calculará los pesos a valor futuro. También puedes editar cualquier valor manualmente.
                 </p>
+
+                <!-- Recordatorio de versiones de PDF requeridas -->
+                <div class="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-[11px] text-amber-900 leading-snug flex items-start gap-2">
+                    <i class="fa-solid fa-circle-info text-amber-600 mt-0.5 shrink-0"></i>
+                    <div>
+                        <span class="font-bold">Versiones requeridas:</span>
+                        <span class="block">• <strong>Objetivo Vida:</strong> subir <em>"Comportamiento general del seguro"</em>.</span>
+                        <span class="block">• <strong>Imagina Ser 65:</strong> subir <em>"Beneficio por retiro"</em>.</span>
+                    </div>
+                </div>
 
                 <!-- Selector de Pestañas: Opción 1, 2, 3 -->
                 <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
@@ -459,10 +469,12 @@
             options: [
                 {
                     title: 'PROPUESTA 1 • PLAN BASE',
+                    productName: 'Objetivo Vida',
                     filename: '',
                     pdfData: null,
                     isManualOverride: false,
                     saUdi: 120000,
+                    baitSaUdi: null,
                     annualUdi: 2012,
                     midFundUdi: 13723,
                     midPolicyYear: 11,
@@ -475,10 +487,12 @@
                 },
                 {
                     title: 'PROPUESTA 2 • PLAN POTENCIADO',
+                    productName: 'Objetivo Vida',
                     filename: '',
                     pdfData: null,
                     isManualOverride: false,
                     saUdi: 120000,
+                    baitSaUdi: null,
                     annualUdi: 4022,
                     midFundUdi: 40724,
                     midPolicyYear: 11,
@@ -491,10 +505,12 @@
                 },
                 {
                     title: 'PROPUESTA 3 • PLAN PATRIMONIAL PLUS',
+                    productName: 'Objetivo Vida',
                     filename: '',
                     pdfData: null,
                     isManualOverride: false,
                     saUdi: 120000,
+                    baitSaUdi: null,
                     annualUdi: 4022,
                     midFundUdi: 56807,
                     midPolicyYear: 11,
@@ -519,7 +535,7 @@
         function getProjectedUdiValue(policyYear) {
             const base = parseFloat(appState.udiBase) || 8.95;
             const rate = (parseFloat(appState.udiGrowthRate) || 4.5) / 100;
-            const years = Math.max(0, parseInt(policyYear) || 0);
+            const years = Math.max(0, parseInt(policyYear, 10) || 0);
             return base * Math.pow(1 + rate, years);
         }
 
@@ -529,6 +545,12 @@
 
         function formatCurrency(num) {
             return '$' + Math.round(Number(num) || 0).toLocaleString('en-US');
+        }
+
+        function roundToCleanAmount(amount, step) {
+            const val = Number(amount) || 0;
+            if (val <= 0) return 0;
+            return Math.round(val / step) * step;
         }
 
         function escapeHtml(str) {
@@ -563,7 +585,7 @@
         }
 
         // =========================================================================
-        // 3. LECTURA AUTOMÁTICA DE PDFs DE SEGUROS MONTERREY (OBJETIVO VIDA)
+        // 3. LECTURA AUTOMÁTICA DE PDFs (OBJETIVO VIDA E IMAGINA SER 65)
         // =========================================================================
 
         async function handlePdfUpload(event) {
@@ -601,14 +623,19 @@
                     }
                 }
 
-                const parsed = parseObjetivoVidaText(fullText, allLines);
+                const parsed = parseQuotePdfText(fullText, allLines);
+                if (parsed.wrongVersion === 'imagina_ser') {
+                    showToast('Para Imagina Ser 65 debes subir la versión "Beneficio por retiro".', 'error');
+                    return;
+                }
                 if (!parsed.rows.length) {
-                    showToast('No se detectó la tabla de proyección en el PDF. Verifica que sea Objetivo Vida.', 'error');
+                    showToast('No se detectó la tabla. Usa "Comportamiento general del seguro" (Objetivo Vida) o "Beneficio por retiro" (Imagina Ser 65).', 'error');
                     return;
                 }
 
                 const opt = appState.options[activeOptionIndex];
                 opt.filename = file.name;
+                opt.productName = parsed.productName || 'Objetivo Vida';
                 opt.pdfData = parsed;
 
                 // Si el PDF trae nombre o edad del cliente y estamos en Opción 1 (o no se ha editado), sincronizar
@@ -620,12 +647,21 @@
                     appState.ageMid = parsed.ageStart + 10;
                 }
 
+                // Si es Imagina Ser, el corte final por default es a edad 64 años
+                if (parsed.productType === 'imagina_ser' && (activeOptionIndex === 0 || appState.ageRetire === 65)) {
+                    const prevRetire = appState.ageRetire;
+                    appState.ageRetire = 64;
+                    if (prevRetire !== 64) {
+                        recalculateMilestonesForAges({ updateMid: false, updateRetire: true });
+                    }
+                }
+
                 applyPdfDataToOption(activeOptionIndex);
                 syncGlobalInputsFromState();
                 syncOptionInputsFromState();
                 renderAllSlides();
 
-                showToast(`¡Datos cargados de ${file.name}!`, 'success');
+                showToast(`¡Datos cargados (${opt.productName}) de ${file.name}!`, 'success');
             } catch (err) {
                 console.error('Error leyendo PDF:', err);
                 showToast('Error al leer el archivo PDF. Intenta nuevamente.', 'error');
@@ -635,13 +671,180 @@
         }
 
         /**
+         * Detecta automáticamente si la cotización es Imagina Ser 65 (Beneficio por retiro)
+         * u Objetivo Vida (Comportamiento general del seguro).
+         */
+        function parseQuotePdfText(fullText, lines) {
+            const isImaginaSer = /IMAGINA\s+SER/i.test(fullText);
+            if (isImaginaSer) {
+                return parseImaginaSerText(fullText, lines);
+            }
+            return parseObjetivoVidaText(fullText, lines);
+        }
+
+        /**
+         * Extrae metadatos y tabla anual de un PDF Imagina Ser 65 (versión Beneficio por Retiro).
+         * Usa la columna "Fondo de reserva Imagina Ser" y la "Prima total" anual (básica + planeada).
+         */
+        function parseImaginaSerText(fullText, lines) {
+            const hasBeneficioRetiro = /Beneficio\s+por\s+Retiro/i.test(fullText) || /Fondo\s+de\s+reserva/i.test(fullText);
+            const result = {
+                productType: 'imagina_ser',
+                productName: 'Imagina Ser 65',
+                wrongVersion: hasBeneficioRetiro ? null : 'imagina_ser',
+                clientName: '',
+                ageStart: null,
+                saUdi: null,
+                baitSaUdi: null,
+                annualUdi: null,
+                hasBait: /\bBAIT\b/i.test(fullText),
+                hasBit: /\bBIT\b/i.test(fullText),
+                hasBma: /\bBMA\b/i.test(fullText),
+                rows: []
+            };
+
+            if (!hasBeneficioRetiro) return result;
+
+            // 1. Asegurado
+            const nameMatch = fullText.match(/Asegurado\s*:\s*([A-ZÁÉÍÓÚÑ\s]{4,60}?)(?:\n|Fecha|Edad|Género)/i);
+            if (nameMatch && nameMatch[1]) {
+                result.clientName = nameMatch[1].replace(/\s+/g, ' ').trim();
+            }
+
+            // 2. Edad inicial (en Imagina Ser aparece como "Edad: 24")
+            const ageMatch = fullText.match(/Edad\s*:\s*(\d{1,2})\b/i);
+            if (ageMatch) {
+                result.ageStart = parseInt(ageMatch[1], 10);
+            }
+
+            // 3. Suma Asegurada de Fallecimiento (concepto "Imagina Ser 65") y de Invalidez (concepto "BAIT")
+            const extractCoverageSa = (coverageRegex) => {
+                // Buscar primero por patrón: Cobertura ... Plazo (XX años) ... Suma asegurada
+                const fullMatch = fullText.match(
+                    new RegExp(coverageRegex.source + '[\\s\\S]{0,90}?\\b\\d{1,2}\\s*a[ñn]os\\s+\\$?([\\d,]+)', 'i')
+                );
+                if (fullMatch && fullMatch[1]) {
+                    const val = parseInt(fullMatch[1].replace(/,/g, ''), 10);
+                    if (val >= 1000) return val;
+                }
+                // Respaldo línea por línea (incluyendo posible salto de línea en el nombre de cobertura)
+                for (let i = 0; i < lines.length; i++) {
+                    if (coverageRegex.test(lines[i])) {
+                        const combined = `${lines[i]} ${lines[i + 1] || ''}`;
+                        const lineMatch = combined.match(/\b\d{1,2}\s*a[ñn]os\s+\$?([\d,]+)/i);
+                        if (lineMatch && lineMatch[1]) {
+                            const val = parseInt(lineMatch[1].replace(/,/g, ''), 10);
+                            if (val >= 1000) return val;
+                        }
+                    }
+                }
+                return null;
+            };
+
+            result.saUdi = extractCoverageSa(/IMAGINA\s+SER\s*65/i) || extractCoverageSa(/IMAGINA\s+SER\b/i);
+            result.baitSaUdi = extractCoverageSa(/\bBAIT(?:\s*65)?\b/i);
+
+            // 4. Aportación anual: tomar el importe Anual de la fila "Prima total" (básica + planeada)
+            const extractFourColAnnual = (labelRegex) => {
+                // Buscar primero en la misma línea o en la línea inmediata siguiente/anterior (por si PDF.js separa etiqueta y columnas)
+                for (let i = 0; i < lines.length; i++) {
+                    if (labelRegex.test(lines[i])) {
+                        const candidates = [lines[i], lines[i + 1] || '', lines[i - 1] || ''];
+                        for (const cand of candidates) {
+                            const nums = cand.replace(/\$/g, ' ').replace(/,/g, '').match(/\d+(?:\.\d+)?/g);
+                            if (nums && nums.length >= 4) {
+                                return Math.round(parseFloat(nums[nums.length - 1]));
+                            }
+                        }
+                    }
+                }
+                // Respaldo sobre texto completo buscando las 4 columnas (Mensual, Trimestral, Semestral, Anual)
+                const globalMatch = fullText.match(new RegExp(labelRegex.source + '[\\s\\S]{0,80}?\\$?([\\d,]+(?:\\.\\d+)?)\\s+\\$?([\\d,]+(?:\\.\\d+)?)\\s+\\$?([\\d,]+(?:\\.\\d+)?)\\s+\\$?([\\d,]+(?:\\.\\d+)?)', 'i'));
+                if (globalMatch && globalMatch[4]) {
+                    return Math.round(parseFloat(globalMatch[4].replace(/,/g, '')));
+                }
+                return null;
+            };
+
+            // Prioridad 1: Fila "Prima total" de la tabla Primas (4 columnas: Mensual, Trimestral, Semestral, Anual)
+            result.annualUdi = extractFourColAnnual(/Prima\s+total\b(?!\s+anual)/i);
+
+            // Prioridad 2: Sumar "Prima básica" anual + "Prima planeada" anual
+            if (!result.annualUdi) {
+                const basicaAnual = extractFourColAnnual(/Prima\s+b[áa]sica\b/i) || 0;
+                const planeadaAnual = extractFourColAnnual(/Prima\s+planeada\b/i) || 0;
+                if (basicaAnual + planeadaAnual > 0) {
+                    result.annualUdi = Math.round(basicaAnual + planeadaAnual);
+                }
+            }
+
+            // Prioridad 3 (último recurso): "Prima Total Anual" de la tabla de Coberturas
+            if (!result.annualUdi) {
+                const ptaMatch = fullText.match(/Prima\s+Total\s+Anual\s*\$?\s*([\d,]+)/i);
+                if (ptaMatch) result.annualUdi = parseInt(ptaMatch[1].replace(/,/g, ''), 10);
+            }
+
+            // 5. Parseo de filas de la tabla Beneficio por Retiro:
+            // Año | Edad | Prima Básica Mensual | Prima Planeada Mensual | Retiros parciales | Fondo de reserva Imagina Ser | ...
+            for (const rawLine of lines) {
+                const cleanLine = rawLine.replace(/\$/g, ' ').replace(/\s+/g, ' ').trim();
+                const tokens = cleanLine.split(' ');
+                if (tokens.length < 6) continue;
+
+                const yearNum = parseInt(tokens[0], 10);
+                const ageNum = parseInt(tokens[1], 10);
+
+                if (
+                    /^\d{1,2}$/.test(tokens[0]) &&
+                    /^\d{2,3}$/.test(tokens[1]) &&
+                    yearNum >= 1 && yearNum <= 80 &&
+                    ageNum >= 15 && ageNum <= 105
+                ) {
+                    // Ignorar guiones "-" y porcentajes "%" para leer las columnas numéricas exactas
+                    const nums = tokens
+                        .slice(2)
+                        .filter(t => t !== '-' && !t.includes('%'))
+                        .map(t => parseFloat(t.replace(/,/g, '')))
+                        .filter(n => !isNaN(n));
+
+                    // Necesitamos al menos 4 columnas numéricas: Prima Básica, Prima Planeada, Retiros, Fondo de reserva
+                    if (nums.length >= 4 && nums[3] > 0) {
+                        const primaBasicaMensual = nums[0];
+                        const primaPlaneadaMensual = nums[1];
+                        const retiros = Math.round(nums[2]);
+                        const fondoReserva = Math.round(nums[3]);
+
+                        result.rows.push({
+                            year: yearNum,
+                            age: ageNum,
+                            aportacion: Math.round((primaBasicaMensual + primaPlaneadaMensual) * 12),
+                            retiros,
+                            fondoObjetivo: fondoReserva,
+                            saUdi: result.saUdi
+                        });
+                    }
+                }
+            }
+
+            if (result.rows.length > 0 && !result.ageStart) {
+                result.ageStart = result.rows[0].age;
+            }
+
+            return result;
+        }
+
+        /**
          * Extrae metadatos y tabla anual completa del texto de un PDF Objetivo Vida.
          */
         function parseObjetivoVidaText(fullText, lines) {
             const result = {
+                productType: 'objetivo_vida',
+                productName: 'Objetivo Vida',
+                wrongVersion: null,
                 clientName: '',
                 ageStart: null,
                 saUdi: null,
+                baitSaUdi: null,
                 annualUdi: null,
                 hasBait: /BAIT/i.test(fullText),
                 hasBit: /\bBIT\b/i.test(fullText),
@@ -672,6 +875,13 @@
             if (saMatch) {
                 const val = parseInt(saMatch[1].replace(/,/g, ''), 10);
                 if (val >= 10000) result.saUdi = val;
+            }
+
+            // Suma Asegurada específica de BAIT (Invalidez Total y Permanente)
+            const baitSaMatch = fullText.match(/\bBAIT(?:\s*65)?\b[\s\S]{0,60}?\b\d{1,2}\s*a[ñn]os\s+\$?([\d,]+)/i);
+            if (baitSaMatch && baitSaMatch[1]) {
+                const val = parseInt(baitSaMatch[1].replace(/,/g, ''), 10);
+                if (val >= 1000) result.baitSaUdi = val;
             }
 
             // 5. Parseo de filas de la tabla principal:
@@ -741,7 +951,9 @@
             const data = opt.pdfData;
             const rows = data.rows;
 
+            opt.productName = data.productName || 'Objetivo Vida';
             if (data.saUdi) opt.saUdi = data.saUdi;
+            opt.baitSaUdi = data.baitSaUdi || data.saUdi || null;
             if (data.annualUdi) opt.annualUdi = data.annualUdi;
             opt.hasBait = data.hasBait;
             opt.hasBit = data.hasBit;
@@ -879,18 +1091,84 @@
         }
 
         function updateGlobalState() {
+            const prevAgeStart = appState.ageStart;
+            const prevAgeMid = appState.ageMid;
+            const prevAgeRetire = appState.ageRetire;
+
             appState.clientName = document.getElementById('input-client-name').value;
             appState.ageStart = parseInt(document.getElementById('input-age-start').value, 10) || 0;
             appState.ageMid = parseInt(document.getElementById('input-age-mid').value, 10) || 0;
             appState.ageRetire = parseInt(document.getElementById('input-age-retire').value, 10) || 0;
             appState.udiBase = parseFloat(document.getElementById('input-udi-base').value) || 8.95;
             appState.udiGrowthRate = parseFloat(document.getElementById('input-udi-growth').value) || 4.5;
+
+            const ageStartChanged = appState.ageStart !== prevAgeStart;
+            const ageMidChanged = appState.ageMid !== prevAgeMid;
+            const ageRetireChanged = appState.ageRetire !== prevAgeRetire;
+
+            if (ageStartChanged || ageMidChanged || ageRetireChanged) {
+                recalculateMilestonesForAges({
+                    updateMid: ageStartChanged || ageMidChanged,
+                    updateRetire: ageStartChanged || ageRetireChanged
+                });
+                syncOptionInputsFromState();
+            }
+
             renderAllSlides();
+        }
+
+        /**
+         * Recalcula el Fondo Objetivo (UDIS) y el Año Póliza en las 3 opciones cuando
+         * cambia la Edad de Retiro (o Edad 10 Años / Edad Hoy), actualizando las
+         * equivalencias proyectadas en pesos tanto en vista previa como en el PDF.
+         */
+        function recalculateMilestonesForAges({ updateMid, updateRetire }) {
+            const validStart = appState.ageStart >= 18;
+
+            appState.options.forEach((opt) => {
+                const rows = opt.pdfData && Array.isArray(opt.pdfData.rows) && opt.pdfData.rows.length > 0
+                    ? opt.pdfData.rows
+                    : null;
+
+                if (updateMid && appState.ageMid >= 18) {
+                    if (rows) {
+                        const midRow = rows.find(r => r.age === appState.ageMid) ||
+                            rows.reduce((prev, curr) =>
+                                Math.abs(curr.age - appState.ageMid) < Math.abs(prev.age - appState.ageMid) ? curr : prev
+                            );
+                        if (midRow) {
+                            opt.midFundUdi = midRow.fondoObjetivo;
+                            opt.midPolicyYear = midRow.year;
+                        }
+                    } else if (validStart && appState.ageMid >= appState.ageStart) {
+                        opt.midPolicyYear = (appState.ageMid - appState.ageStart) + 1;
+                    }
+                }
+
+                if (updateRetire && appState.ageRetire >= 18) {
+                    if (rows) {
+                        const retireRow = rows.find(r => r.age === appState.ageRetire) ||
+                            rows.reduce((prev, curr) =>
+                                Math.abs(curr.age - appState.ageRetire) < Math.abs(prev.age - appState.ageRetire) ? curr : prev
+                            );
+                        if (retireRow) {
+                            opt.retireFundUdi = retireRow.fondoObjetivo;
+                            opt.retirePolicyYear = retireRow.year;
+                        }
+                    } else if (validStart && appState.ageRetire >= appState.ageStart) {
+                        opt.retirePolicyYear = (appState.ageRetire - appState.ageStart) + 1;
+                    }
+                }
+            });
         }
 
         function updateActiveOptionFromInputs(changedCoverage = false) {
             const opt = appState.options[activeOptionIndex];
+            const prevSaUdi = opt.saUdi;
             opt.saUdi = parseFloat(document.getElementById('opt-sa-udi').value) || 0;
+            if (opt.saUdi !== prevSaUdi && (!opt.baitSaUdi || opt.baitSaUdi === prevSaUdi)) {
+                opt.baitSaUdi = opt.saUdi;
+            }
             opt.annualUdi = parseFloat(document.getElementById('opt-annual-udi').value) || 0;
             opt.midFundUdi = parseFloat(document.getElementById('opt-mid-udi').value) || 0;
             opt.midPolicyYear = parseInt(document.getElementById('opt-mid-year').value, 10) || 11;
@@ -1128,10 +1406,12 @@
             appState.ageRetire = 65;
 
             appState.options.forEach((opt) => {
+                opt.productName = 'Objetivo Vida';
                 opt.filename = '';
                 opt.pdfData = null;
                 opt.isManualOverride = false;
                 opt.saUdi = 0;
+                opt.baitSaUdi = null;
                 opt.annualUdi = 0;
                 opt.midFundUdi = 0;
                 opt.midPolicyYear = 10;
@@ -1159,20 +1439,23 @@
 
             appState.options[0] = {
                 ...appState.options[0],
+                productName: 'Objetivo Vida',
                 filename: '', pdfData: null, isManualOverride: false,
-                saUdi: 120000, annualUdi: 2012, midFundUdi: 13723, midPolicyYear: 11,
+                saUdi: 120000, baitSaUdi: null, annualUdi: 2012, midFundUdi: 13723, midPolicyYear: 11,
                 retireFundUdi: 65340, retirePolicyYear: 34, extraFirstYearMxn: 0, hasBait: true, hasBit: true, hasBma: true
             };
             appState.options[1] = {
                 ...appState.options[1],
+                productName: 'Objetivo Vida',
                 filename: '', pdfData: null, isManualOverride: false,
-                saUdi: 120000, annualUdi: 4022, midFundUdi: 40724, midPolicyYear: 11,
+                saUdi: 120000, baitSaUdi: null, annualUdi: 4022, midFundUdi: 40724, midPolicyYear: 11,
                 retireFundUdi: 194982, retirePolicyYear: 34, extraFirstYearMxn: 0, hasBait: true, hasBit: true, hasBma: true
             };
             appState.options[2] = {
                 ...appState.options[2],
+                productName: 'Objetivo Vida',
                 filename: '', pdfData: null, isManualOverride: false,
-                saUdi: 120000, annualUdi: 4022, midFundUdi: 56807, midPolicyYear: 11,
+                saUdi: 120000, baitSaUdi: null, annualUdi: 4022, midFundUdi: 56807, midPolicyYear: 11,
                 retireFundUdi: 230157, retirePolicyYear: 34, extraFirstYearMxn: 100000, hasBait: true, hasBit: true, hasBma: true
             };
 
@@ -1309,13 +1592,18 @@
 
             const midFundMxn = opt.midFundUdi * udiMid;
             const retireFundMxn = opt.retireFundUdi * udiRetire;
-            const annualMxn = opt.annualUdi * udiBase;
+            const annualMxnRaw = opt.annualUdi * udiBase;
+            const annualMxn = roundToCleanAmount(annualMxnRaw, annualMxnRaw >= 1000 ? 500 : 100);
+            const monthlyMxnRaw = annualMxn / 12;
+            const monthlyMxn = roundToCleanAmount(monthlyMxnRaw, monthlyMxnRaw >= 500 ? 50 : 10);
 
             const saDeathMxn = opt.saUdi * udiBase;
             const saAccUdi = opt.saUdi * 2;
             const saAccMxn = saAccUdi * udiBase;
             const saColUdi = opt.saUdi * 3;
             const saColMxn = saColUdi * udiBase;
+            const baitUdi = (opt.baitSaUdi != null && opt.baitSaUdi > 0) ? opt.baitSaUdi : opt.saUdi;
+            const baitMxn = baitUdi * udiBase;
 
             const hasExtra = (parseFloat(opt.extraFirstYearMxn) || 0) > 0;
             const adv = appState.advisor;
@@ -1330,7 +1618,7 @@
                         <div>
                             <div class="flex items-center gap-2.5 mb-1.5">
                                 <span class="inline-flex items-center justify-center h-6 px-3.5 rounded-full bg-brandCyan-500 text-white text-[10px] font-bold uppercase tracking-wider leading-none">${escapeHtml(optionTitle)}</span>
-                                <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider leading-none">Objetivo Vida • UDI ${appState.udiGrowthRate}% anual</span>
+                                <span class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider leading-none">${escapeHtml(opt.productName || 'Objetivo Vida')} • UDI ${appState.udiGrowthRate}% anual</span>
                             </div>
                             <h2 class="font-display font-black text-2xl text-navy-900 tracking-tight leading-tight">PROYECTO DE AHORRO Y PROTECCIÓN</h2>
                         </div>
@@ -1440,7 +1728,7 @@
                                             <i class="fa-solid fa-circle-check text-emerald-600 mt-0.5"></i>
                                             <div>
                                                 <p class="font-bold text-navy-900 leading-tight">Invalidez Total y Permanente</p>
-                                                <p class="text-slate-500 font-semibold">${formatNumber(opt.saUdi)} UDIS (${formatCurrency(saDeathMxn)})</p>
+                                                <p class="text-slate-500 font-semibold">${formatNumber(baitUdi)} UDIS (${formatCurrency(baitMxn)})</p>
                                             </div>
                                         </div>
                                     ` : ''}
@@ -1463,7 +1751,7 @@
                                 <p class="font-display font-black text-2xl tracking-tight leading-none">${formatNumber(opt.annualUdi)} UDIS</p>
                                 <div class="my-1.5 h-px bg-white/20 w-3/4 mx-auto"></div>
                                 <p class="font-display font-extrabold text-lg text-brandGold-400 leading-none">${formatCurrency(annualMxn)} <span class="text-xs font-semibold text-white">PESOS</span></p>
-                                <p class="text-[9px] text-slate-200 mt-1.5">Calculado al valor UDI actual ($${udiBase.toFixed(2)})</p>
+                                <p class="text-[10px] text-slate-200 font-semibold mt-1.5">Equivalente a ${formatCurrency(monthlyMxn)} pesos / mes</p>
                             </div>
                         </div>
                     </div>
