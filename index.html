@@ -288,6 +288,21 @@
                     <input type="number" id="opt-extra-mxn" min="0" step="1000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-brandCyan-500 outline-none" oninput="updateActiveOptionFromInputs()">
                 </div>
 
+                <!-- Control de Renta Mensual Vitalicia (Imagina Ser 65) -->
+                <div class="bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <label class="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-navy-900">
+                            <input type="checkbox" id="opt-show-vitalicia" class="w-4 h-4 rounded text-emerald-600 focus:ring-emerald-500" onchange="updateActiveOptionFromInputs()">
+                            <span>Mostrar Renta Vitalicia (65 años)</span>
+                        </label>
+                        <span class="text-[10px] font-semibold text-emerald-700">Imagina Ser</span>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Renta Mensual Vitalicia (UDIS)</label>
+                        <input type="number" id="opt-renta-udi" min="0" class="w-full px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold focus:ring-2 focus:ring-emerald-500 outline-none" oninput="updateActiveOptionFromInputs()">
+                    </div>
+                </div>
+
                 <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-[11px] font-bold text-navy-900 uppercase tracking-wide">Coberturas Adicionales</span>
@@ -449,9 +464,9 @@
         let activeOptionIndex = 0;
 
         const appState = {
-            clientName: 'LUZ KRYSTEL CANO ROCHA',
-            ageStart: 32,
-            ageMid: 42,
+            clientName: '',
+            ageStart: '',
+            ageMid: '',
             ageRetire: 65,
             udiBase: 8.95,
             udiGrowthRate: 4.5,
@@ -473,14 +488,18 @@
                     filename: '',
                     pdfData: null,
                     isManualOverride: false,
-                    saUdi: 120000,
+                    saUdi: 0,
                     baitSaUdi: null,
-                    annualUdi: 2012,
-                    midFundUdi: 13723,
-                    midPolicyYear: 11,
-                    retireFundUdi: 65340,
-                    retirePolicyYear: 34,
+                    annualUdi: 0,
+                    midFundUdi: 0,
+                    midPolicyYear: 10,
+                    retireFundUdi: 0,
+                    retirePolicyYear: 30,
                     extraFirstYearMxn: 0,
+                    isVitaliciaOption: false,
+                    rentaMensualUdi: 0,
+                    rentaPolicyYear: 31,
+                    showRentaVitalicia: false,
                     hasBait: true,
                     hasBit: true,
                     hasBma: true
@@ -491,14 +510,18 @@
                     filename: '',
                     pdfData: null,
                     isManualOverride: false,
-                    saUdi: 120000,
+                    saUdi: 0,
                     baitSaUdi: null,
-                    annualUdi: 4022,
-                    midFundUdi: 40724,
-                    midPolicyYear: 11,
-                    retireFundUdi: 194982,
-                    retirePolicyYear: 34,
+                    annualUdi: 0,
+                    midFundUdi: 0,
+                    midPolicyYear: 10,
+                    retireFundUdi: 0,
+                    retirePolicyYear: 30,
                     extraFirstYearMxn: 0,
+                    isVitaliciaOption: false,
+                    rentaMensualUdi: 0,
+                    rentaPolicyYear: 31,
+                    showRentaVitalicia: false,
                     hasBait: true,
                     hasBit: true,
                     hasBma: true
@@ -509,14 +532,18 @@
                     filename: '',
                     pdfData: null,
                     isManualOverride: false,
-                    saUdi: 120000,
+                    saUdi: 0,
                     baitSaUdi: null,
-                    annualUdi: 4022,
-                    midFundUdi: 56807,
-                    midPolicyYear: 11,
-                    retireFundUdi: 230157,
-                    retirePolicyYear: 34,
-                    extraFirstYearMxn: 100000,
+                    annualUdi: 0,
+                    midFundUdi: 0,
+                    midPolicyYear: 10,
+                    retireFundUdi: 0,
+                    retirePolicyYear: 30,
+                    extraFirstYearMxn: 0,
+                    isVitaliciaOption: false,
+                    rentaMensualUdi: 0,
+                    rentaPolicyYear: 31,
+                    showRentaVitalicia: false,
                     hasBait: true,
                     hasBit: true,
                     hasBma: true
@@ -688,10 +715,14 @@
          */
         function parseImaginaSerText(fullText, lines) {
             const hasBeneficioRetiro = /Beneficio\s+por\s+Retiro/i.test(fullText) || /Fondo\s+de\s+reserva/i.test(fullText);
+            const isVitaliciaOption = /Ingresos\s+mensuales\s+vitalicios/i.test(fullText);
             const result = {
                 productType: 'imagina_ser',
                 productName: 'Imagina Ser 65',
                 wrongVersion: hasBeneficioRetiro ? null : 'imagina_ser',
+                isVitaliciaOption,
+                rentaMensualUdi: 0,
+                rentaPolicyYear: null,
                 clientName: '',
                 ageStart: null,
                 saUdi: null,
@@ -800,15 +831,24 @@
                     yearNum >= 1 && yearNum <= 80 &&
                     ageNum >= 15 && ageNum <= 105
                 ) {
-                    // Ignorar guiones "-" y porcentajes "%" para leer las columnas numéricas exactas
+                    // Ignorar guiones "-" / "--" y porcentajes "%" para leer las columnas numéricas exactas
                     const nums = tokens
                         .slice(2)
-                        .filter(t => t !== '-' && !t.includes('%'))
+                        .filter(t => !/^-+$/.test(t) && !t.includes('%'))
                         .map(t => parseFloat(t.replace(/,/g, '')))
                         .filter(n => !isNaN(n));
 
+                    // Si es la fila de 65 años en modalidad vitalicia, extraer la Renta Mensual en UDIS
+                    if (ageNum === 65 && result.rentaMensualUdi === 0) {
+                        const firstPositive = nums.find(n => n > 0);
+                        if (firstPositive) {
+                            result.rentaMensualUdi = Math.round(firstPositive);
+                            result.rentaPolicyYear = yearNum;
+                        }
+                    }
+
                     // Necesitamos al menos 4 columnas numéricas: Prima Básica, Prima Planeada, Retiros, Fondo de reserva
-                    if (nums.length >= 4 && nums[3] > 0) {
+                    if (ageNum <= 64 && nums.length >= 4 && nums[3] > 0) {
                         const primaBasicaMensual = nums[0];
                         const primaPlaneadaMensual = nums[1];
                         const retiros = Math.round(nums[2]);
@@ -992,6 +1032,19 @@
                 opt.extraFirstYearMxn = 0;
             }
 
+            // Renta Mensual Vitalicia (solo auto-habilitada en Imagina Ser si llega a 64 años y fondo >= 130,000 UDIS)
+            opt.isVitaliciaOption = !!data.isVitaliciaOption;
+            opt.rentaMensualUdi = data.rentaMensualUdi || 0;
+            opt.rentaPolicyYear = data.rentaPolicyYear || ((opt.retirePolicyYear || 34) + 1);
+            const reachesAge64 = rows.some(r => r.age === 64) && appState.ageRetire === 64;
+            opt.showRentaVitalicia = Boolean(
+                data.productType === 'imagina_ser' &&
+                opt.isVitaliciaOption &&
+                reachesAge64 &&
+                opt.retireFundUdi >= 130000 &&
+                opt.rentaMensualUdi > 0
+            );
+
             opt.isManualOverride = false;
             return true;
         }
@@ -1056,7 +1109,7 @@
             document.getElementById('pdf-upload-title').textContent = `Subir PDF para Opción ${activeOptionIndex + 1}`;
             document.getElementById('pdf-upload-filename').textContent = opt.filename
                 ? `Cargado: ${opt.filename}`
-                : 'Ningún PDF cargado aún (usando datos de ejemplo)';
+                : 'Ningún PDF cargado aún';
 
             document.getElementById('opt-sa-udi').value = opt.saUdi;
             document.getElementById('opt-annual-udi').value = opt.annualUdi;
@@ -1065,6 +1118,8 @@
             document.getElementById('opt-retire-udi').value = opt.retireFundUdi;
             document.getElementById('opt-retire-year').value = opt.retirePolicyYear;
             document.getElementById('opt-extra-mxn').value = opt.extraFirstYearMxn;
+            document.getElementById('opt-show-vitalicia').checked = !!opt.showRentaVitalicia;
+            document.getElementById('opt-renta-udi').value = opt.rentaMensualUdi || 0;
             document.getElementById('opt-has-bait').checked = !!opt.hasBait;
             document.getElementById('opt-has-bit').checked = !!opt.hasBit;
             document.getElementById('opt-has-bma').checked = !!opt.hasBma;
@@ -1086,7 +1141,7 @@
             } else {
                 btnPull.disabled = true;
                 dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0';
-                status.textContent = opt.isManualOverride ? 'Editado manual (sin PDF)' : 'Datos de ejemplo';
+                status.textContent = opt.isManualOverride ? 'Editado manual (sin PDF)' : 'Sin PDF cargado';
             }
         }
 
@@ -1155,6 +1210,15 @@
                             opt.retireFundUdi = retireRow.fondoObjetivo;
                             opt.retirePolicyYear = retireRow.year;
                         }
+                        if (opt.pdfData && opt.pdfData.productType === 'imagina_ser') {
+                            const reachesAge64 = rows.some(r => r.age === 64) && appState.ageRetire === 64;
+                            opt.showRentaVitalicia = Boolean(
+                                opt.isVitaliciaOption &&
+                                reachesAge64 &&
+                                opt.retireFundUdi >= 130000 &&
+                                opt.rentaMensualUdi > 0
+                            );
+                        }
                     } else if (validStart && appState.ageRetire >= appState.ageStart) {
                         opt.retirePolicyYear = (appState.ageRetire - appState.ageStart) + 1;
                     }
@@ -1175,6 +1239,8 @@
             opt.retireFundUdi = parseFloat(document.getElementById('opt-retire-udi').value) || 0;
             opt.retirePolicyYear = parseInt(document.getElementById('opt-retire-year').value, 10) || 34;
             opt.extraFirstYearMxn = parseFloat(document.getElementById('opt-extra-mxn').value) || 0;
+            opt.showRentaVitalicia = document.getElementById('opt-show-vitalicia').checked;
+            opt.rentaMensualUdi = parseFloat(document.getElementById('opt-renta-udi').value) || 0;
             opt.hasBait = document.getElementById('opt-has-bait').checked;
             opt.hasBit = document.getElementById('opt-has-bit').checked;
             opt.hasBma = document.getElementById('opt-has-bma').checked;
@@ -1418,6 +1484,10 @@
                 opt.retireFundUdi = 0;
                 opt.retirePolicyYear = 30;
                 opt.extraFirstYearMxn = 0;
+                opt.isVitaliciaOption = false;
+                opt.rentaMensualUdi = 0;
+                opt.rentaPolicyYear = 31;
+                opt.showRentaVitalicia = false;
                 opt.hasBait = true;
                 opt.hasBit = true;
                 opt.hasBma = true;
@@ -1427,6 +1497,48 @@
             syncOptionInputsFromState();
             renderAllSlides();
             showToast('Datos del cliente y corridas limpiados. Listo para una nueva propuesta.', 'info');
+        }
+
+        function loadSampleData() {
+            appState.clientName = 'CLIENTE DE EJEMPLO';
+            appState.ageStart = 32;
+            appState.ageMid = 42;
+            appState.ageRetire = 65;
+            appState.udiBase = 8.95;
+            appState.udiGrowthRate = 4.5;
+
+            appState.options[0] = {
+                ...appState.options[0],
+                productName: 'Objetivo Vida',
+                filename: '', pdfData: null, isManualOverride: false,
+                saUdi: 120000, baitSaUdi: null, annualUdi: 2012, midFundUdi: 13723, midPolicyYear: 11,
+                retireFundUdi: 65340, retirePolicyYear: 34, extraFirstYearMxn: 0,
+                isVitaliciaOption: false, rentaMensualUdi: 0, rentaPolicyYear: 35, showRentaVitalicia: false,
+                hasBait: true, hasBit: true, hasBma: true
+            };
+            appState.options[1] = {
+                ...appState.options[1],
+                productName: 'Objetivo Vida',
+                filename: '', pdfData: null, isManualOverride: false,
+                saUdi: 120000, baitSaUdi: null, annualUdi: 4022, midFundUdi: 40724, midPolicyYear: 11,
+                retireFundUdi: 194982, retirePolicyYear: 34, extraFirstYearMxn: 0,
+                isVitaliciaOption: false, rentaMensualUdi: 0, rentaPolicyYear: 35, showRentaVitalicia: false,
+                hasBait: true, hasBit: true, hasBma: true
+            };
+            appState.options[2] = {
+                ...appState.options[2],
+                productName: 'Objetivo Vida',
+                filename: '', pdfData: null, isManualOverride: false,
+                saUdi: 120000, baitSaUdi: null, annualUdi: 4022, midFundUdi: 56807, midPolicyYear: 11,
+                retireFundUdi: 230157, retirePolicyYear: 34, extraFirstYearMxn: 100000,
+                isVitaliciaOption: false, rentaMensualUdi: 0, rentaPolicyYear: 35, showRentaVitalicia: false,
+                hasBait: true, hasBit: true, hasBma: true
+            };
+
+            syncGlobalInputsFromState();
+            syncOptionInputsFromState();
+            renderAllSlides();
+            showToast('Datos de ejemplo cargados.', 'info');
         }
 
         function loadSampleData() {
@@ -1605,6 +1717,13 @@
             const baitUdi = (opt.baitSaUdi != null && opt.baitSaUdi > 0) ? opt.baitSaUdi : opt.saUdi;
             const baitMxn = baitUdi * udiBase;
 
+            // Cálculo de Renta Mensual Vitalicia al tipo de cambio de 65 años
+            const rentaYear = opt.rentaPolicyYear || ((parseInt(opt.retirePolicyYear, 10) || 34) + 1);
+            const udiAge65 = getProjectedUdiValue(rentaYear);
+            const rentaMensualUdi = parseFloat(opt.rentaMensualUdi) || 0;
+            const rentaMensualMxn = rentaMensualUdi * udiAge65;
+            const showVitalicia = Boolean(opt.showRentaVitalicia && rentaMensualUdi > 0);
+
             const hasExtra = (parseFloat(opt.extraFirstYearMxn) || 0) > 0;
             const adv = appState.advisor;
 
@@ -1683,6 +1802,12 @@
                                         <p class="font-display font-bold text-sm text-brandCyan-400 mt-1">${formatNumber(opt.retireFundUdi)} UDIS</p>
                                         <p class="font-display font-black text-xl text-white tracking-tight mt-0.5">${formatCurrency(retireFundMxn)} <span class="text-[10px] font-bold text-slate-300">PESOS</span></p>
                                         <p class="text-[9px] text-slate-300 mt-1">Proyección año ${opt.retirePolicyYear} (UDI $${udiRetire.toFixed(2)})</p>
+                                        ${showVitalicia ? `
+                                            <div class="mt-1.5 pt-1.5 border-t border-white/15">
+                                                <p class="text-[9px] font-bold text-emerald-300 uppercase leading-tight">Renta Vitalicia (65 años)</p>
+                                                <p class="font-display font-extrabold text-[11px] text-white leading-tight mt-0.5">${formatNumber(rentaMensualUdi)} UDIS <span class="text-white/40">|</span> <span class="text-brandGold-400">${formatCurrency(rentaMensualMxn)}/mes</span></p>
+                                            </div>
+                                        ` : ''}
                                     </div>
                                 </div>
                             </div>
